@@ -25,8 +25,17 @@ test('E-9 masa kur (4 kişi): davet bağlantısı, koltuk seçimi, bota ver, ba�
   // F-06'nın yeri: yalnız motorda olan modlar açık
   await expect(a.locator('.setup .chip', { hasText: 'Telefon' })).toBeDisabled()
   await expect(a.locator('.setup .chip', { hasText: 'Takımsız' })).toBeDisabled()
+  // A-12 yapay zekâ seviyesi: varsayılan Zor, 2 kişide kapalı, Orta (eğitilmiş ağ) seçilir
+  await expect(a.locator('.setup .chip.level.on')).toHaveText('Zor')
+  await a.locator('.setup .chip', { hasText: '2 kişi' }).click()
+  await expect(a.locator('.setup .chip.level').first()).toBeDisabled()
+  await a.locator('.setup .chip', { hasText: '4 kişi' }).click()
+  await a.locator('.setup .chip.level[data-level="orta"]').click()
+  await expect(a.locator('.setup .lvnote')).toContainText('eğitilmiş')
   await a.click('button.create')
   await expect(a.locator('.room')).toBeVisible()
+  await expect.poll(async () => ((await lobby(a)) as unknown as { level: string } | null)?.level).toBe('orta')
+  await expect(a.locator('.room .rlevel')).toHaveText('Yapay zekâ: Orta')
   await expect.poll(async () => (await lobby(a))?.code ?? '').toMatch(/^[A-Z2-9]{5}$/)
   const code = (await lobby(a))!.code
   await expect(a.locator('.roomcode')).toHaveText(code)

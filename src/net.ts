@@ -16,7 +16,7 @@ const NAME_KEY = 'domino.name'
 const JOIN_KEY = 'domino.join'
 
 /** Nasıl girilecek: otomatik eşleşme (4: bekleme odası, 2: bota karşı), masa kurma ya da davet koduyla katılma (F-02) */
-export type JoinSpec = { kind: 'auto'; players: number } | { kind: 'create'; players: number } | { kind: 'code'; code: string }
+export type JoinSpec = { kind: 'auto'; players: number } | { kind: 'create'; players: number; level?: string } | { kind: 'code'; code: string }
 
 function storage(): Storage | null {
   try {
@@ -133,7 +133,10 @@ export class Connection {
     // jeton varsa sunucu koltuğu jetonla bulur, aşağıdakiler yok sayılır
     const sp = this.spec
     if (sp.kind === 'auto' && sp.players === 2) q.set('mode', '2')
-    if (sp.kind === 'create') q.set('create', String(sp.players))
+    if (sp.kind === 'create') {
+      q.set('create', String(sp.players))
+      if (sp.level) q.set('level', sp.level)
+    }
     if (sp.kind === 'code') q.set('code', sp.code)
     const qs = q.toString()
     const url = `${wsBase()}/${encodeURIComponent(this.name)}` + (qs ? `?${qs}` : '')

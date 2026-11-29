@@ -18,7 +18,7 @@ export interface ViewHooks {
   onJoin: (name: string, players?: number) => void
   onLeave: () => void
   /** özel masa (F-02): kur, koda katıl, koltuğa otur, boş koltuğu bota ver/aç, başlat */
-  onCreate: (name: string, players: number) => void
+  onCreate: (name: string, players: number, level?: string) => void
   onJoinCode: (name: string, code: string) => void
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
@@ -26,6 +26,14 @@ export interface ViewHooks {
   /** bazardan bir taş çek (2 kişilik, oynanacak taş yokken) */
   onDraw: () => void
 }
+
+/** Yapay zekâ seviyeleri (A-12, yalnız 4 kişilik masa); sunucudaki game.LEVELS ile aynı anahtarlar */
+export const LEVELS: { key: string; label: string; note: string }[] = [
+  { key: 'kolay', label: 'Kolay', note: 'Kolay: oynayabildiği en büyük taşı atar.' },
+  { key: 'orta', label: 'Orta', note: 'Orta: kendi kendine oynayarak eğitilmiş yapay zekâ, çok hızlı.' },
+  { key: 'zor', label: 'Zor', note: 'Zor: her hamlede olası elleri tahmin edip ileriyi hesaplar.' },
+  { key: 'usta', label: 'Usta', note: 'Usta: eğitilmiş yapay zekâ + ileriyi hesaplama, en güçlüsü.' },
+]
 
 /** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur) */
 export function inviteLink(code: string): string {
@@ -80,8 +88,9 @@ export class View {
   private joinBtn: HTMLButtonElement
   private lobbyErr: HTMLElement
   private setupPlayers = 4
+  private setupLevel = 'zor'
   private room: HTMLElement
-  private roomEls!: { code: HTMLElement; seats: HTMLElement; status: HTMLElement; start: HTMLButtonElement; share: HTMLButtonElement }
+  private roomEls!: { code: HTMLElement; seats: HTMLElement; status: HTMLElement; level: HTMLElement; start: HTMLButtonElement; share: HTMLButtonElement }
   private shownLobby: unknown = null
   private lastBubbleSeq = -1
   private lastNoticeSeq = 0
@@ -254,6 +263,16 @@ export class View {
     const teams = group('Takım')
     const tTeam = chip(teams, 'Takımlı', true)
     const tSolo = chip(teams, 'Takımsız · yakında', false, true)
+    // A-12: 2 kişide yapay zekâ tek (eğitilmiş ağ ve arama 4 kişilik oyunla eğitildi/ölçüldü)
+    const lv = group('Yapay zekâ')
+    const lvChips = LEVELS.map((l) => {
+      const c = chip(lv, l.label, l.key === this.setupLevel)
+      c.classList.add('level')
+      c.dataset.level = l.key
+      c.addEventListener('click', () => { this.setupLevel = l.key; sync() })
+      return c
+    })
+    const lvNote = h('p', 'tiny lvnote', card)
     const note = h('p', 'tiny', card)
     const sync = () => {
       c4.classList.toggle('on', this.setupPlayers === 4)
@@ -261,6 +280,13 @@ export class View {
       tTeam.classList.toggle('on', this.setupPlayers === 4)
       tTeam.disabled = this.setupPlayers === 2
       tSolo.disabled = true
+      for (const c of lvChips) {
+        c.classList.toggle('on', this.setupPlayers === 4 && c.dataset.level === this.setupLevel)
+        c.disabled = this.setupPlayers === 2
+      }
+      lvNote.textContent = this.setupPlayers === 4
+        ? LEVELS.find((l) => l.key === this.setupLevel)?.note ?? ''
+        : '2 kişide yapay zekâ seviyesi şimdilik tek.'
       note.textContent = this.setupPlayers === 4
         ? "101 puan, 2'ye 2 takım. Masayı kurunca kodu paylaş; arkadaşlar istediği koltuğa oturur, boş koltuklara yapay zekâ."
         : '101 puan, bazarlı 2 kişilik. Arkadaşın gelmezse yapay zekâya karşı oynarsın.'
@@ -269,7 +295,8 @@ export class View {
     sync()
     const go = h('button', 'primary create', card, 'Masayı kur')
     go.type = 'button'
-    go.addEventListener('click', () => this.hooks.onCreate(this.nameInput.value.trim() || 'Oyuncu', this.setupPlayers))
+    go.addEventListener('click', () => this.hooks.onCreate(this.nameInput.value.trim() || 'Oyuncu', this.setupPlayers,
+      this.setupPlayers === 4 ? this.setupLevel : undefined))
     const back = h('button', 'secondary', card, 'Geri')
     back.type = 'button'
     back.addEventListener('click', () => this.lobby.classList.remove('setup-open'))
@@ -284,13 +311,14 @@ export class View {
     share.addEventListener('click', () => void this.share())
     const seats = h('div', 'seatgrid', card)
     const status = h('p', 'tiny', card)
+    const level = h('p', 'tiny rlevel', card)
     const start = h('button', 'primary start', card, 'Başlat')
     start.type = 'button'
     start.addEventListener('click', () => { start.disabled = true; this.hooks.onStart() })
     const leave = h('button', 'secondary leave', card, 'Masadan çık')
     leave.type = 'button'
     leave.addEventListener('click', () => this.hooks.onLeave())
-    this.roomEls = { code, seats, status, start, share }
+    this.roomEls = { code, seats, status, level, start, share }
   }
 
   private async share() {
@@ -343,6 +371,8 @@ export class View {
       }
     }
     const empty = lb.seats.filter((s) => !s.name).length
+    const lvl = LEVELS.find((l) => l.key === lb.level)
+    this.roomEls.level.textContent = lvl ? `Yapay zekâ: ${lvl.label}` : ''
     this.roomEls.start.style.display = lb.is_host ? '' : 'none'
     this.roomEls.start.disabled = false
     this.roomEls.status.textContent = lb.is_host

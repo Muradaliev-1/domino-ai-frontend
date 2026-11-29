@@ -61,6 +61,8 @@ export interface LobbyMsg {
   your_seat: number | null
   is_host: boolean
   seats: LobbySeat[]
+  /** yapay zekâ seviyesi (A-12): 4 kişide kolay|orta|zor|usta, 2 kişide null */
+  level?: string | null
 }
 
 export interface GameOverMsg {
