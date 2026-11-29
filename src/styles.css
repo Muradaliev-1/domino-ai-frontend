@@ -556,9 +556,10 @@ button, input { font: inherit; color: inherit; }
   width: min(92vw, 420px);
   padding: 12px 14px 14px;
   border-radius: 16px;
-  background: rgba(10, 30, 23, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  /* opak: tahta zinciri panelin altından seçilmesin (canlıda görüldü, 2026-11-29) */
+  background: linear-gradient(180deg, #0b2219, #06160f);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
   transition: opacity 0.22s ease, transform 0.22s ease;
 }
 .bazar.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
