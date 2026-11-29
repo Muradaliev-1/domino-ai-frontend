@@ -28,6 +28,13 @@ const view = new View(root, {
   onSeat: (seat) => conn.send({ type: 'seat', seat }),
   onBot: (seat, on) => conn.send({ type: 'bot', seat, on }),
   onStart: () => conn.send({ type: 'start' }),
+  onDraw: () => {
+    if (!model.mustDraw || model.drawBusy) return
+    note('> draw')
+    update({ ...model, drawBusy: true })
+    conn.send({ type: 'draw' })
+    view.haptic()
+  },
 })
 
 /** Adres çubuğu = davet bağlantısı (?oda=KOD); masadan çıkınca silinir. */

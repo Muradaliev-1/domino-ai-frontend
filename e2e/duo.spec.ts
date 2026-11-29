@@ -33,6 +33,12 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
       continue
     }
     const before = ((await model(page)) as unknown as { boneyard: number }).boneyard
+    if (m.mustDraw) {                                   // elle çekiş: panel açık, hamle yok, pas düğmesi yok
+      await expect(page.locator('.bazar.show')).toBeVisible()
+      await expect(page.locator('.bazar .bcount')).toHaveText(`Bazar ${before}`)
+      await expect(page.locator('.passbtn.show')).toHaveCount(0)
+      expect(m.legal).toEqual([])
+    } else if (!m.drawBusy) await expect(page.locator('.bazar.show')).toHaveCount(0)
     if (!(await playOne(page, 'tap'))) await page.waitForTimeout(120)
     const after = ((await model(page)) as unknown as { boneyard: number }).boneyard
     if (after < before) draws++
@@ -44,6 +50,7 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
     }
   }
   expect(rounds).toBe(2)
+  expect(draws).toBeGreaterThan(0)
   expect(errors).toEqual([])
   test.info().annotations.push({ type: 'çekiş', description: String(draws) })
   await ctx.close()

@@ -543,3 +543,40 @@ button, input { font: inherit; color: inherit; }
 .rseat.free:hover { background: rgba(245, 196, 81, 0.08); }
 .rseat.bot .nm { color: var(--ink-dim); }
 .rseat .tog { margin-top: 4px; align-self: center; padding: 3px 8px; font-size: 11px; border-radius: 8px; border: 1px solid var(--glass-line); background: rgba(0, 0, 0, 0.2); color: var(--ink-dim); cursor: pointer; }
+
+/* ── bazar (2 kişilik, elle çekiş) ───────────────── */
+.bazar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sab) + var(--uh, 40px) * 2 + 44px);
+  transform: translate(-50%, 16px) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 47;
+  width: min(92vw, 420px);
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(10, 30, 23, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.bazar.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+.bazar .bhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.bazar .btitle { font-weight: 600; }
+.bazar .bcount { opacity: 0.7; font-size: 12px; white-space: nowrap; }
+.bazar .pile { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.bazar .bk {
+  width: 26px;
+  height: 48px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(160deg, #353841, #16181c);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.2s ease, box-shadow 0.15s ease;
+}
+.bazar .bk:hover { transform: translateY(-4px); box-shadow: 0 6px 10px rgba(0, 0, 0, 0.5); }
+.bazar .bk.taken { opacity: 0; transform: translateY(-14px) scale(0.8); pointer-events: none; }
+.bazar.busy .bk { cursor: default; }

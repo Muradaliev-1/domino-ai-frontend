@@ -23,6 +23,8 @@ export interface ViewHooks {
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
   onStart: () => void
+  /** bazardan bir taş çek (2 kişilik, oynanacak taş yokken) */
+  onDraw: () => void
 }
 
 /** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur) */
@@ -64,6 +66,11 @@ export class View {
   private toast: HTMLElement
   private hint: HTMLElement
   private passBtn: HTMLButtonElement
+  private bazar!: HTMLElement
+  private bazarCount!: HTMLElement
+  private bazarPile!: HTMLElement
+  /** son çekişte dokunulan kapalı taşın yeri: yeni el taşı oradan uçar */
+  private drawFrom: { x: number; y: number; t: number } | null = null
   private overlay: HTMLElement
   private lobby: HTMLElement
   private waiting: HTMLElement
@@ -135,6 +142,20 @@ export class View {
     this.passBtn.addEventListener('click', () => {
       const pass = this.model.legal.find((m) => m.is_pass)
       if (pass) this.hooks.onPlay(pass)
+    })
+    // bazar (2 kişilik): oynanacak taş yoksa önüne gelir, her dokunuş bir taş çeker
+    this.bazar = h('div', 'bazar', this.table)
+    const bh = h('div', 'bhead', this.bazar)
+    h('span', 'btitle', bh, 'Oynanacak taşın yok · bazardan çek')
+    this.bazarCount = h('span', 'bcount', bh)
+    this.bazarPile = h('div', 'pile', this.bazar)
+    this.bazarPile.addEventListener('click', (e) => {
+      const bk = (e.target as HTMLElement).closest('.bk') as HTMLElement | null
+      if (!bk || !this.model.mustDraw || this.model.drawBusy) return
+      const r = bk.getBoundingClientRect(), o = this.root.getBoundingClientRect()
+      this.drawFrom = { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top, t: performance.now() }
+      bk.classList.add('taken')
+      this.hooks.onDraw()
     })
     this.toast = h('div', 'toast', this.table)
     // tur sonu
@@ -498,12 +519,18 @@ export class View {
     const hand = visibleHand(m)
     const slots = handSlots(g, hand.length)
     const myTurn = m.legal.length > 0 && !m.roundOver
+    const df = this.drawFrom && performance.now() - this.drawFrom.t < 2500 ? this.drawFrom : null
     hand.forEach((t, i) => {
       const id = tileId(t)
       const playable = myTurn && optionsFor(m, t).length > 0
       const sel = this.selectedId === id
       const cls = ['hand', playable ? 'playable' : myTurn ? 'dim' : '', sel ? 'selected' : ''].join(' ')
-      want.set(id, { tile: t, t: this.handT(slots[i], playable || sel), z: 200 + i, cls, dur: 260 })
+      const ht = this.handT(slots[i], playable || sel)
+      // bazardan yeni çekilen taş: dokunulan kapalı taşın yerinden ele uçar
+      const from: T | undefined = df && !this.sprites.has(id) && this.lastHandIds.length > 0
+        ? { x: df.x, y: df.y, rot: 90, s: ht.s * 0.7, o: 0.4 } : undefined
+      if (from) this.drawFrom = null
+      want.set(id, { tile: t, t: ht, z: 200 + i, cls, from, dur: from ? 460 : 260 })
     })
 
     // tur sonu: diğer ellerin açılması
@@ -566,6 +593,7 @@ export class View {
     this.renderSeats(animate)
     this.renderEnds()
     this.renderHint()
+    this.renderBazar()
     this.renderOverlay()
     this.renderNotice()
     this.renderRoom()
@@ -652,6 +680,25 @@ export class View {
     })
   }
 
+  private renderBazar() {
+    const m = this.model
+    const show = m.screen === 'game' && m.mustDraw && !m.roundOver
+    this.bazar.classList.toggle('show', show)
+    this.bazar.classList.toggle('busy', m.drawBusy)
+    if (!show) return
+    this.bazarCount.textContent = `Bazar ${m.boneyard}`
+    const pile = this.bazarPile
+    // dokunulan taş cevap gelince kalkar; kalan kapalı taş sayısı = bazar
+    if (!m.drawBusy) pile.querySelectorAll('.bk.taken').forEach((e) => e.remove())
+    const live = () => pile.querySelectorAll('.bk:not(.taken)').length
+    while (live() > m.boneyard) pile.querySelector('.bk:not(.taken)')!.remove()
+    while (live() < m.boneyard) {
+      const b = h('button', 'bk', pile)
+      b.type = 'button'
+      b.setAttribute('aria-label', 'Bazardan taş çek')
+    }
+  }
+
   private renderHint() {
     const m = this.model
     const myTurn = m.legal.length > 0 && !m.roundOver
@@ -659,7 +706,8 @@ export class View {
     this.passBtn.classList.toggle('show', pass)
     let text = ''
     if (m.screen === 'game' && !m.roundOver) {
-      if (pass) text = 'Oynanacak taşın yok'
+      if (m.mustDraw) text = ''
+      else if (pass) text = 'Oynanacak taşın yok'
       else if (myTurn) text = m.board.length === 0 ? 'Sıra sende · açılış taşını sürükle ya da dokun' : 'Sıra sende · sürükle ya da dokun'
       else if (m.current >= 0) {
         text = isBotSeat(m, m.current) ? 'Yapay zekâ düşünüyor…' : `${seatLabel(m, m.current)} oynuyor…`

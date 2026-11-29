@@ -11,6 +11,8 @@ export interface M {
   match: null | { round_no: number; score: [number, number] }
   pending: unknown
   current: number
+  mustDraw?: boolean
+  drawBusy?: boolean
 }
 
 export const tileId = (t: number[]) => (t[0] <= t[1] ? `${t[0]}-${t[1]}` : `${t[1]}-${t[0]}`)
@@ -56,6 +58,16 @@ export type Mode = 'drag' | 'tap' | 'touch'
 /** Sıra bu sekmedeyse gerçek arayüzle bir hamle yap (sürükle ya da dokun). Hamle yapıldıysa true. */
 export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean> {
   const m = await model(page)
+  // 2 kişilik: oynanacak taş yoksa bazar paneli açılır, rastgele bir kapalı taşa dokunulur
+  if (m.mustDraw && !m.drawBusy && !m.roundOver) {
+    const bks = page.locator('.bazar.show .bk:not(.taken)')
+    const n = await bks.count()
+    if (!n) return false
+    const k = m.hand.length
+    await bks.nth(rnd(n)).click()
+    await expect.poll(async () => { const x = await model(page); return x.hand.length > k || !!x.roundOver }).toBe(true)
+    return true
+  }
   if (!m.legal.length || m.roundOver || m.pending) return false
   if (m.legal.every((x) => x.is_pass)) {
     await page.locator('.passbtn.show').click()

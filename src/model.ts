@@ -51,6 +51,9 @@ export interface Model {
   boneyard: number
   /** bildirimde art arda çekişleri toplamak için: kim, kaç taş, hangi hamleden sonra */
   drawRun?: { player: number; n: number; seq: number }
+  /** bazardan elle çekmem gerekiyor (2 kişilik); çekiş isteği gönderildi, cevap bekleniyor */
+  mustDraw: boolean
+  drawBusy: boolean
 }
 
 export function initialModel(): Model {
@@ -59,6 +62,7 @@ export function initialModel(): Model {
     legal: [], ends: [-1, -1], match: null, roundOver: null, last: null, seq: 0, thinking: null,
     notice: null, noticeSeq: 0, away: [], pending: null, roomId: null,
     players: 4, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, joinError: null,
+    mustDraw: false, drawBusy: false,
   }
 }
 
@@ -155,6 +159,8 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         bots: s.bot_seats ?? defaultBots(s.num_players ?? 4),
         away: m.away.filter((p) => !(s.bot_seats ?? []).includes(p)),
         boneyard: s.boneyard_size ?? 0,
+        mustDraw: !!s.must_draw && !s.is_game_over,
+        drawBusy: false,
         hand: s.your_hand,
         handSizes: s.hand_sizes,
         current: s.current_player,
@@ -190,6 +196,8 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       const sizes = [...m.handSizes]
       sizes[msg.player] = (sizes[msg.player] ?? 0) + msg.count
       const mine = msg.player === m.me
+      // kendi elle çekişim: bazar panelinde görünüyor, bildirim yok (taş durum mesajıyla gelir)
+      if (mine && m.mustDraw) return { ...m, handSizes: sizes, boneyard: msg.boneyard_size }
       // aynı oyuncunun art arda çekişleri tek bildirimde toplanır
       const total = m.drawRun && m.drawRun.player === msg.player && m.drawRun.seq === m.seq ? m.drawRun.n + msg.count : msg.count
       const text = mine ? `Bazardan ${total} taş çektin` : `${seatLabel(m, msg.player)} bazardan ${total} taş çekti`
@@ -213,7 +221,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       // masaya girilemedi (kod yok, dolu, başladı): lobiye dön, hata göster
       if (msg.fatal) return { ...initialModel(), joinError: msg.message }
       // iyimser hamle reddedildi: önceki duruma dön
-      return noted(m.pending ? { ...m.pending.snapshot, noticeSeq: m.noticeSeq } : m, msg.message)
+      return noted(m.pending ? { ...m.pending.snapshot, noticeSeq: m.noticeSeq } : { ...m, drawBusy: false }, msg.message)
     case 'pong':
       return m
   }

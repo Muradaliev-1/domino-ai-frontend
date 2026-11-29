@@ -139,6 +139,23 @@ describe('2 kişilik mod (R-20..R-28)', () => {
     expect(e.screen).toBe('lobby')
     expect(e.joinError).toBe('Masa dolu.')
   })
+  it('M-14 elle çekiş: must_draw panel açar, hamle yok; kendi çekişimde bildirim yok, rakibinkinde var; hata meşguliyeti kaldırır', () => {
+    let m = reduce(initialModel(), state({ num_players: 2, hand_sizes: [3, 5], boneyard_size: 10, must_draw: true, is_your_turn: false, legal_moves: [] }))
+    expect(m.mustDraw).toBe(true)
+    expect(m.legal).toEqual([])
+    m = { ...m, drawBusy: true }
+    const before = m.noticeSeq
+    m = reduce(m, { type: 'drew', player: 0, count: 1, boneyard_size: 9 })
+    expect(m.noticeSeq).toBe(before)
+    expect(m.boneyard).toBe(9)
+    expect(reduce(m, { type: 'error', message: 'Şimdi bazardan çekemezsin.' }).drawBusy).toBe(false)
+    m = reduce(m, state({ num_players: 2, hand_sizes: [4, 5], boneyard_size: 9, must_draw: false }))
+    expect(m.mustDraw).toBe(false)
+    expect(m.drawBusy).toBe(false)
+    m = reduce(m, { type: 'drew', player: 1, count: 2, boneyard_size: 7 })
+    expect(m.noticeSeq).toBe(before + 1)
+    expect(m.notice).toContain('2 taş çekti')
+  })
   it('M-10 4 kişilik varsayılan değişmedi: num_players yoksa 4, sıra 4 kişide döner', () => {
     let m: Model = reduce(initialModel(), state())
     expect(m.players).toBe(4)

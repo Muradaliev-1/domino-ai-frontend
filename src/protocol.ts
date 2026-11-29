@@ -37,6 +37,8 @@ export interface GameStateMsg {
   num_players?: number
   /** bazardaki taş sayısı (2 kişilik), içeriği gizli */
   boneyard_size?: number
+  /** oynanacak taşın yok, bazardan elle çekmelisin (2 kişilik); bekleyen taş sayısı gizli */
+  must_draw?: boolean
   /** koltuk → insan adı (F-02; yoksa `players` slot düzeninde) */
   seat_names?: Record<string, string>
   /** şu an botun oynadığı koltuklar (asıl botlar + devralınan insan koltukları, F-02) */
@@ -105,6 +107,7 @@ export type ClientMsg =
   | { type: 'bot'; seat: number; on: boolean }
   | { type: 'start' }
   | { type: 'leave' }
+  | { type: 'draw' }
 
 /** Taş kimliği: yönden bağımsız, "küçük-büyük". */
 export const tileId = (t: readonly number[]): string => (t[0] <= t[1] ? `${t[0]}-${t[1]}` : `${t[1]}-${t[0]}`)
