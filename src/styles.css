@@ -488,3 +488,58 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .dots i, .ghost, .spinner { animation-duration: 3s; }
 }
+
+/* ── özel masa (F-02): masa kur, koda katıl, masa odası ─────────── */
+#app[data-screen='room'] .table > :not(.layer) { visibility: hidden; }
+#app[data-screen='room'] .room { display: grid; }
+.lobby { grid-template-areas: 'c'; }
+.lobby > .card { grid-area: c; }
+.lobby .setup { display: none; }
+.lobby.setup-open > form.card { display: none; }
+.lobby.setup-open .setup { display: flex; }
+.lobby .sep { width: 100%; display: flex; align-items: center; gap: 10px; color: var(--ink-dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.lobby .sep::before, .lobby .sep::after { content: ''; flex: 1; height: 1px; background: var(--glass-line); }
+.lobby .create-open, .lobby .duo { width: 100%; }
+.joinrow { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.joinrow input.code {
+  min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.25); font-size: 16px; text-align: center; letter-spacing: 0.25em; text-transform: uppercase;
+  outline: none; user-select: text; -webkit-user-select: text;
+}
+.joinrow input.code:focus { border-color: var(--accent); }
+.lobby.invited .joinrow .join { background: linear-gradient(180deg, #ffd56e, var(--accent)); color: #2a2108; border-color: transparent; font-weight: 750; }
+.lobby .invite { color: var(--accent); font-size: 14px; font-weight: 650; }
+.lobby .invite:empty, .lobby .err:empty { display: none; }
+.lobby .err { color: #ff8f80; font-size: 14px; }
+.glabel { align-self: flex-start; color: var(--ink-dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.chips { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  flex: 1 1 auto; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-line);
+  background: transparent; color: var(--ink-dim); font-size: 14px; cursor: pointer;
+}
+.chip.on { border-color: var(--accent); color: var(--ink, #fff); background: rgba(245, 196, 81, 0.14); font-weight: 650; }
+.chip:disabled { opacity: 0.45; cursor: default; }
+.roomcode { font-size: 40px; font-weight: 800; letter-spacing: 0.2em; color: var(--accent); user-select: text; -webkit-user-select: text; }
+.room .share { width: 100%; overflow-wrap: anywhere; }
+.seatgrid {
+  width: 100%; display: grid; gap: 8px;
+  grid-template-columns: 1fr 1fr 1fr; grid-template-areas: '. t .' 'l . r' '. b .';
+}
+.seatgrid[data-n='2'] { grid-template-columns: 1fr; grid-template-areas: 't' 'b'; }
+.rseat {
+  position: relative; min-height: 64px; padding: 8px 6px; border-radius: 14px; border: 1px solid var(--glass-line);
+  background: rgba(255, 255, 255, 0.04); display: flex; flex-direction: column; justify-content: center; gap: 2px;
+}
+.rseat.rel0 { grid-area: b; }
+.rseat.rel1 { grid-area: l; }
+.rseat.rel2 { grid-area: t; }
+.rseat.rel3 { grid-area: r; }
+.rseat .nm { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rseat .sub { font-size: 11px; color: var(--ink-dim); }
+.rseat.team-a { box-shadow: inset 3px 0 0 var(--team-a); }
+.rseat.team-b { box-shadow: inset 3px 0 0 var(--team-b); }
+.rseat.mine { border-color: var(--accent); }
+.rseat.free { cursor: pointer; border-style: dashed; }
+.rseat.free:hover { background: rgba(245, 196, 81, 0.08); }
+.rseat.bot .nm { color: var(--ink-dim); }
+.rseat .tog { margin-top: 4px; align-self: center; padding: 3px 8px; font-size: 11px; border-radius: 8px; border: 1px solid var(--glass-line); background: rgba(0, 0, 0, 0.2); color: var(--ink-dim); cursor: pointer; }

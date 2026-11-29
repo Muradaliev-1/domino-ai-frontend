@@ -19,11 +19,26 @@ const view = new View(root, {
   onRematch: () => conn.send({ type: 'rematch' }),
   onJoin: (name, players) => conn.fresh(name, players),
   onLeave: () => {
-    conn.close()
-    session.token = null
+    conn.leave()
+    setInviteUrl(null)
     update(initialModel())
   },
+  onCreate: (name, players) => conn.fresh(name, { kind: 'create', players }),
+  onJoinCode: (name, code) => conn.fresh(name, { kind: 'code', code }),
+  onSeat: (seat) => conn.send({ type: 'seat', seat }),
+  onBot: (seat, on) => conn.send({ type: 'bot', seat, on }),
+  onStart: () => conn.send({ type: 'start' }),
 })
+
+/** Adres çubuğu = davet bağlantısı (?oda=KOD); masadan çıkınca silinir. */
+function setInviteUrl(code: string | null) {
+  try {
+    const u = new URL(location.href)
+    if (code) u.searchParams.set('oda', code)
+    else u.searchParams.delete('oda')
+    history.replaceState(null, '', u.toString())
+  } catch { /* yok */ }
+}
 
 function update(m: Model) {
   model = m
@@ -35,6 +50,8 @@ function update(m: Model) {
 const conn = new Connection(
   (msg: ServerMsg) => {
     note(`< ${msg.type}${'player' in msg ? ' p' + msg.player : ''}${'board' in msg ? ' b' + msg.board.length : ''}${msg.type === 'game_state' ? ' cur' + msg.current_player + (msg.is_your_turn ? ' MY' : '') : ''}`)
+    if (msg.type === 'joined' && msg.private && msg.code) setInviteUrl(msg.code)
+    if (msg.type === 'error' && msg.fatal) setInviteUrl(null)
     update(reduce(model, msg))
   },
   (st) => {
@@ -62,6 +79,8 @@ document.addEventListener('visibilitychange', () => {
 // sayfa yenilendiyse (aynı sekme, jeton duruyor) aynı koltuğa dön
 const savedName = session.name
 if (savedName) view.setName(savedName)
+const invited = new URLSearchParams(location.search).get('oda')
+if (invited) view.setInvite(invited.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
 update(model)
 if (savedName && session.token) conn.connect(savedName)
 

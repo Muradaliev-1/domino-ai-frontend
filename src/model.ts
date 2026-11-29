@@ -1,10 +1,11 @@
 // Uygulama durumu: sunucu mesajlarından saf indirgeme (reduce). Ekran yalnız bu modelden çizilir (render.ts).
 
 import { inferAnchor } from './layout'
-import type { GameOverMsg, GameStateMsg, MatchPublic, MoveDict, ServerMsg, Tile } from './protocol'
-import { tileId } from './protocol'
+import type { GameOverMsg, GameStateMsg, LobbyMsg, MatchPublic, MoveDict, ServerMsg, Tile } from './protocol'
+import { defaultBots, teamOf, tileId } from './protocol'
 
-export type Screen = 'lobby' | 'waiting' | 'game'
+/** room: özel masa lobisi (F-02), koltuklar ve davet kodu */
+export type Screen = 'lobby' | 'waiting' | 'room' | 'game'
 
 export interface LastAction {
   player: number
@@ -31,7 +32,16 @@ export interface Model {
   thinking: number | null
   notice: string | null
   noticeSeq: number
-  partnerAway: boolean
+  /** bağlantısı kopmuş, beklenen insan koltukları */
+  away: number[]
+  /** şu an botun oynadığı koltuklar (sunucudan; F-02 özel masada değişir) */
+  bots: number[]
+  /** özel masa lobisi (F-02) */
+  lobby: LobbyMsg | null
+  /** özel masa mı (davet kodlu) */
+  privateRoom: boolean
+  /** lobide gösterilecek hata (ör. kod bulunamadı) */
+  joinError: string | null
   /** iyimser hamle: sunucu onaylayana kadar önceki durum (hata gelirse geri dönülür) */
   pending: { move: MoveDict; snapshot: Model } | null
   roomId: string | null
@@ -47,8 +57,8 @@ export function initialModel(): Model {
   return {
     screen: 'lobby', me: 0, names: {}, board: [], anchor: 0, hand: [], handSizes: [7, 7, 7, 7], current: -1,
     legal: [], ends: [-1, -1], match: null, roundOver: null, last: null, seq: 0, thinking: null,
-    notice: null, noticeSeq: 0, partnerAway: false, pending: null, roomId: null,
-    players: 4, boneyard: 0,
+    notice: null, noticeSeq: 0, away: [], pending: null, roomId: null,
+    players: 4, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, joinError: null,
   }
 }
 
@@ -58,6 +68,29 @@ function withBoard(m: Model, board: Tile[]): Model {
   if (board.length <= 1) return { ...m, board, anchor: 0 }
   const a = inferAnchor(m.board, m.anchor, board)
   return { ...m, board, anchor: a ?? Math.floor(board.length / 2) }
+}
+
+/** Koltuk → ad: yeni sunucu seat_names gönderir; eskisi slot düzeninde (slot 1 = koltuk 2) */
+function seatNames(byseat: Record<string, string> | undefined, byslot: Record<string, string> | undefined) {
+  const names: Record<number, string> = {}
+  if (byseat && Object.keys(byseat).length) for (const [s, n] of Object.entries(byseat)) names[Number(s)] = n
+  else for (const [slot, n] of Object.entries(byslot ?? {})) names[Number(slot) === 1 ? 2 : 0] = n
+  return names
+}
+
+export const isBotSeat = (m: Model, p: number) => m.bots.includes(p)
+export const myTeam = (m: Model) => teamOf(m.me)
+/** Bir oyuncunun ekrandaki adı */
+export function seatLabel(m: Model, p: number): string {
+  if (isBotSeat(m, p)) return 'Yapay zekâ'
+  return m.names[p] || (teamOf(p) === myTeam(m) && m.players === 4 ? 'Partner' : 'Rakip')
+}
+/** Rakip tarafın kısa adı: hepsi bot → 'Yapay zekâ'; 2 kişide rakibin adı; yoksa 'Rakip' */
+export function oppLabel(m: Model): string {
+  const opp = Array.from({ length: m.players }, (_, p) => p).filter((p) => teamOf(p) !== myTeam(m))
+  if (opp.every((p) => isBotSeat(m, p))) return 'Yapay zekâ'
+  if (m.players === 2) return seatLabel(m, opp[0])
+  return 'Rakip'
 }
 
 function noted(m: Model, text: string): Model {
@@ -79,34 +112,48 @@ export function applyLocal(board: Tile[], mv: MoveDict): Tile[] {
 
 export function reduce(m: Model, msg: ServerMsg): Model {
   switch (msg.type) {
-    case 'joined':
+    case 'joined': {
+      const wait = msg.private ? 'room' : 'waiting'
+      const players = msg.num_players ?? 4
       return {
         ...m,
         roomId: msg.room_id,
-        me: msg.slot === 1 ? 2 : 0,
-        players: msg.num_players ?? 4,
-        screen: msg.resumed ? m.screen === 'lobby' ? (msg.waiting ? 'waiting' : 'game') : m.screen : 'waiting',
-        ...(msg.resumed ? {} : { board: [], anchor: 0, roundOver: null, match: null, last: null }),
+        me: msg.seat ?? (msg.slot === 1 ? 2 : 0),
+        players,
+        privateRoom: !!msg.private,
+        joinError: null,
+        screen: msg.resumed ? m.screen === 'lobby' ? (msg.waiting ? wait : 'game') : m.screen : wait,
+        ...(msg.resumed ? {} : { board: [], anchor: 0, roundOver: null, match: null, last: null, lobby: null, away: [], bots: defaultBots(players) }),
         pending: null,
+      }
+    }
+    case 'lobby':
+      return {
+        ...m,
+        lobby: msg,
+        players: msg.num_players,
+        me: msg.your_seat ?? m.me,
+        privateRoom: true,
+        screen: m.screen === 'game' ? m.screen : 'room',
       }
     case 'room_full':
       return noted(m, 'Oda doldu, oyun başlıyor')
     case 'game_started': {
-      const names: Record<number, string> = {}
-      for (const [slot, n] of Object.entries(msg.players ?? {})) names[Number(slot) === 1 ? 2 : 0] = n
+      const names = seatNames(msg.seat_names, msg.players)
       return noted({ ...m, screen: 'game', names, board: [], anchor: 0, roundOver: null, last: null, thinking: null, pending: null },
         msg.message)
     }
     case 'game_state': {
       const s: GameStateMsg = msg
-      const names: Record<number, string> = {}
-      for (const [slot, n] of Object.entries(s.players ?? {})) names[Number(slot) === 1 ? 2 : 0] = n
+      const names = seatNames(s.seat_names, s.players)
       const base = withBoard({ ...m, screen: 'game' }, s.board)
       return {
         ...base,
         me: s.your_index,
         names,
         players: s.num_players ?? 4,
+        bots: s.bot_seats ?? defaultBots(s.num_players ?? 4),
+        away: m.away.filter((p) => !(s.bot_seats ?? []).includes(p)),
         boneyard: s.boneyard_size ?? 0,
         hand: s.your_hand,
         handSizes: s.hand_sizes,
@@ -145,18 +192,26 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       const mine = msg.player === m.me
       // aynı oyuncunun art arda çekişleri tek bildirimde toplanır
       const total = m.drawRun && m.drawRun.player === msg.player && m.drawRun.seq === m.seq ? m.drawRun.n + msg.count : msg.count
-      const text = mine ? `Bazardan ${total} taş çektin` : `Yapay zekâ bazardan ${total} taş çekti`
+      const text = mine ? `Bazardan ${total} taş çektin` : `${seatLabel(m, msg.player)} bazardan ${total} taş çekti`
       return noted({ ...m, handSizes: sizes, boneyard: msg.boneyard_size, drawRun: { player: msg.player, n: total, seq: m.seq } }, text)
     }
     case 'agent_thinking':
       return { ...m, thinking: msg.player, current: msg.player }
     case 'game_over':
       return { ...m, roundOver: msg, match: msg.match, legal: [], thinking: null, pending: null }
-    case 'player_left':
-      return noted({ ...m, partnerAway: true }, msg.message)
-    case 'player_back':
-      return noted({ ...m, partnerAway: false }, msg.message)
+    case 'player_left': {
+      // koltuk: yeni sunucu `seat` verir; eskisi slot (1 = koltuk 2). Bot devraldıysa beklenmiyor (bots durumla gelir)
+      const seat = msg.seat ?? (msg.slot === 1 ? 2 : 0)
+      const away = m.away.filter((p) => p !== seat)
+      return noted({ ...m, away: msg.bot ? away : [...away, seat] }, msg.message)
+    }
+    case 'player_back': {
+      const seat = msg.seat ?? (msg.slot === 1 ? 2 : 0)
+      return noted({ ...m, away: m.away.filter((p) => p !== seat) }, msg.message)
+    }
     case 'error':
+      // masaya girilemedi (kod yok, dolu, başladı): lobiye dön, hata göster
+      if (msg.fatal) return { ...initialModel(), joinError: msg.message }
       // iyimser hamle reddedildi: önceki duruma dön
       return noted(m.pending ? { ...m.pending.snapshot, noticeSeq: m.noticeSeq } : m, msg.message)
     case 'pong':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeGeometry, handSlots, relSeat } from '../src/geometry'
-import { applyLocal, initialModel, optionsFor, playLocal, reduce, visibleHand, type Model } from '../src/model'
+import { applyLocal, initialModel, oppLabel, optionsFor, playLocal, reduce, seatLabel, visibleHand, type Model } from '../src/model'
 import type { GameStateMsg, MoveDict, Tile } from '../src/protocol'
 
 function state(over: Partial<GameStateMsg> = {}): GameStateMsg {
@@ -95,6 +95,49 @@ describe('2 kişilik mod (R-20..R-28)', () => {
     m = reduce(m, { type: 'agent_move', player: 1, move: { tile: [1, 4], to_left: false, is_pass: false }, board: [[1, 4]] })
     m = reduce(m, { type: 'drew', player: 0, count: 2, boneyard_size: 8 })
     expect(m.notice).toBe('Bazardan 2 taş çektin')
+  })
+  it('M-11 özel masa (F-02): katılınca masa ekranı, lobi koltukları, koltuğum sunucudan', () => {
+    let m = reduce(initialModel(), { type: 'joined', room_id: 'K7P2Q', slot: 1, message: '', waiting: true, num_players: 4, seat: 3, private: true, code: 'K7P2Q' })
+    expect(m.screen).toBe('room')
+    expect(m.me).toBe(3)
+    expect(m.privateRoom).toBe(true)
+    const seats = [0, 1, 2, 3].map((s) => ({ seat: s, name: s === 0 ? 'Ayla' : s === 1 ? 'Cem' : null, bot: s === 2, away: false, host: s === 0 }))
+    m = reduce(m, { type: 'lobby', code: 'K7P2Q', num_players: 4, your_seat: 1, is_host: false, seats })
+    expect(m.screen).toBe('room')
+    expect(m.me).toBe(1)
+    expect(m.lobby?.seats[2].bot).toBe(true)
+    // otomatik eşleşme eskisi gibi bekleme ekranı
+    expect(reduce(initialModel(), { type: 'joined', room_id: 'x', slot: 1, message: '', waiting: true }).screen).toBe('waiting')
+  })
+  it('M-12 özel masada adlar koltukla, botlar sunucudan; rakip insan olunca etiketler "Rakip"/ad', () => {
+    let m = reduce(initialModel(), state({ your_index: 1, seat_names: { 0: 'Ayla', 1: 'Cem', 3: 'Bora' }, bot_seats: [2], players: { 0: 'Ayla', 1: 'Cem', 2: 'Bora' } }))
+    expect(m.names).toEqual({ 0: 'Ayla', 1: 'Cem', 3: 'Bora' })
+    expect(m.bots).toEqual([2])
+    expect(seatLabel(m, 2)).toBe('Yapay zekâ')
+    expect(seatLabel(m, 3)).toBe('Bora')
+    expect(oppLabel(m)).toBe('Rakip')
+    // eski sunucu: seat_names/bot_seats yok → slot düzeni ve sabit botlar
+    const old = reduce(initialModel(), state())
+    expect(old.names).toEqual({ 0: 'A', 2: 'B' })
+    expect(old.bots).toEqual([1, 3])
+    expect(oppLabel(old)).toBe('Yapay zekâ')
+    // 2 kişide iki insan: rakibin adı
+    const duo = reduce(initialModel(), state({ num_players: 2, hand_sizes: [7, 7], seat_names: { 0: 'Ayla', 1: 'Cem' }, bot_seats: [] }))
+    expect(oppLabel(duo)).toBe('Cem')
+  })
+  it('M-13 kopan oyuncu beklenir; bot devralınca beklenmez; masaya girilemezse lobiye dönüp hata', () => {
+    let m = reduce(initialModel(), state({ seat_names: { 0: 'Ayla', 2: 'Bora' }, bot_seats: [1, 3] }))
+    m = reduce(m, { type: 'player_left', message: 'Bora bağlantısı koptu', slot: 1, seat: 2, grace: 60 })
+    expect(m.away).toEqual([2])
+    m = reduce(m, { type: 'player_left', message: 'Bora yerine yapay zekâ oynuyor.', slot: 1, seat: 2, bot: true })
+    expect(m.away).toEqual([])
+    m = reduce(m, state({ seat_names: { 0: 'Ayla', 2: 'Bora' }, bot_seats: [1, 2, 3] }))
+    expect(seatLabel(m, 2)).toBe('Yapay zekâ')
+    m = reduce(m, { type: 'player_back', message: 'geri döndü', slot: 1, seat: 2 })
+    expect(m.away).toEqual([])
+    const e = reduce(m, { type: 'error', message: 'Masa dolu.', fatal: true, reason: 'full' })
+    expect(e.screen).toBe('lobby')
+    expect(e.joinError).toBe('Masa dolu.')
   })
   it('M-10 4 kişilik varsayılan değişmedi: num_players yoksa 4, sıra 4 kişide döner', () => {
     let m: Model = reduce(initialModel(), state())

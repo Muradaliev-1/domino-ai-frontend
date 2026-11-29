@@ -37,6 +37,28 @@ export interface GameStateMsg {
   num_players?: number
   /** bazardaki taş sayısı (2 kişilik), içeriği gizli */
   boneyard_size?: number
+  /** koltuk → insan adı (F-02; yoksa `players` slot düzeninde) */
+  seat_names?: Record<string, string>
+  /** şu an botun oynadığı koltuklar (asıl botlar + devralınan insan koltukları, F-02) */
+  bot_seats?: number[]
+}
+
+/** Özel masa (F-02) lobisinde bir koltuk */
+export interface LobbySeat {
+  seat: number
+  name: string | null
+  bot: boolean
+  away: boolean
+  host: boolean
+}
+
+export interface LobbyMsg {
+  type: 'lobby'
+  code: string
+  num_players: number
+  your_seat: number | null
+  is_host: boolean
+  seats: LobbySeat[]
 }
 
 export interface GameOverMsg {
@@ -61,26 +83,33 @@ export interface MoveMsg {
 }
 
 export type ServerMsg =
-  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number }
+  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null }
+  | LobbyMsg
   | { type: 'drew'; player: number; count: number; boneyard_size: number }
   | { type: 'room_full'; message: string }
-  | { type: 'game_started'; message: string; players: Record<string, string> }
+  | { type: 'game_started'; message: string; players: Record<string, string>; seat_names?: Record<string, string> }
   | GameStateMsg
   | GameOverMsg
   | MoveMsg
   | { type: 'agent_thinking'; player: number; message: string }
-  | { type: 'player_left'; message: string; slot?: number; grace?: number }
-  | { type: 'player_back'; message: string; slot: number }
-  | { type: 'error'; message: string }
+  | { type: 'player_left'; message: string; slot?: number; seat?: number; grace?: number; bot?: boolean }
+  | { type: 'player_back'; message: string; slot: number; seat?: number }
+  | { type: 'error'; message: string; fatal?: boolean; reason?: string }
   | { type: 'pong' }
 
 export type ClientMsg =
   | ({ type: 'move' } & MoveDict)
   | { type: 'rematch' }
   | { type: 'ping' }
+  | { type: 'seat'; seat: number }
+  | { type: 'bot'; seat: number; on: boolean }
+  | { type: 'start' }
+  | { type: 'leave' }
 
 /** Taş kimliği: yönden bağımsız, "küçük-büyük". */
 export const tileId = (t: readonly number[]): string => (t[0] <= t[1] ? `${t[0]}-${t[1]}` : `${t[1]}-${t[0]}`)
 export const isDouble = (t: readonly number[]): boolean => t[0] === t[1]
 export const HUMAN_SEATS = [0, 2]
+/** Sunucu bot_seats göndermezse (eski sunucu) otomatik odanın sabit düzeni */
+export const defaultBots = (players: number): number[] => (players === 2 ? [1] : [1, 3])
 export const teamOf = (p: number): 0 | 1 => (p % 2 === 0 ? 0 : 1)

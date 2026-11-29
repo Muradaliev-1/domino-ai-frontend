@@ -13,6 +13,10 @@ export function wsBase(): string {
 
 const TOKEN_KEY = 'domino.token'
 const NAME_KEY = 'domino.name'
+const JOIN_KEY = 'domino.join'
+
+/** Nasıl girilecek: otomatik eşleşme (4: bekleme odası, 2: bota karşı), masa kurma ya da davet koduyla katılma (F-02) */
+export type JoinSpec = { kind: 'auto'; players: number } | { kind: 'create'; players: number } | { kind: 'code'; code: string }
 
 function storage(): Storage | null {
   try {
@@ -35,13 +39,19 @@ export const session = {
   set name(v: string | null) {
     try { if (v) storage()?.setItem(NAME_KEY, v); else storage()?.removeItem(NAME_KEY) } catch { /* yok */ }
   },
+  get join(): JoinSpec | null {
+    try { const v = storage()?.getItem(JOIN_KEY); return v ? (JSON.parse(v) as JoinSpec) : null } catch { return null }
+  },
+  set join(v: JoinSpec | null) {
+    try { if (v) storage()?.setItem(JOIN_KEY, JSON.stringify(v)); else storage()?.removeItem(JOIN_KEY) } catch { /* yok */ }
+  },
 }
 
 export class Connection {
   status: NetStatus = 'idle'
   private ws: WebSocket | null = null
   private name = ''
-  private players = 4
+  private spec: JoinSpec = { kind: 'auto', players: 4 }
   private attempt = 0
   private retryTimer: number | undefined
   private pingTimer: number | undefined
@@ -60,19 +70,28 @@ export class Connection {
     window.addEventListener('online', kick)
   }
 
-  connect(name: string, players = this.players) {
+  connect(name: string, spec: JoinSpec = session.join ?? this.spec) {
     this.name = name
-    this.players = players
+    this.spec = spec
     this.stopped = false
     session.name = name
+    session.join = spec
     this.open(false)
   }
 
-  /** Jetonsuz yeni oyun (jeton unutulur). */
-  fresh(name: string, players = 4) {
+  /** Jetonsuz yeni oyun (jeton unutulur). `players` sayıysa otomatik eşleşme. */
+  fresh(name: string, spec: JoinSpec | number = 4) {
     session.token = null
     this.close()
-    this.connect(name, players)
+    this.connect(name, typeof spec === 'number' ? { kind: 'auto', players: spec } : spec)
+  }
+
+  /** Bilerek çıkış: sunucuya söylenir (özel masada koltuk beklenmez), jeton unutulur. */
+  leave() {
+    this.send({ type: 'leave' })
+    session.token = null
+    session.join = null
+    this.close()
   }
 
   close() {
@@ -111,7 +130,11 @@ export class Connection {
     const token = session.token
     const q = new URLSearchParams()
     if (token) q.set('token', token)
-    if (this.players === 2) q.set('mode', '2') // jeton varsa sunucu koltuğu jetonla bulur, mod yok sayılır
+    // jeton varsa sunucu koltuğu jetonla bulur, aşağıdakiler yok sayılır
+    const sp = this.spec
+    if (sp.kind === 'auto' && sp.players === 2) q.set('mode', '2')
+    if (sp.kind === 'create') q.set('create', String(sp.players))
+    if (sp.kind === 'code') q.set('code', sp.code)
     const qs = q.toString()
     const url = `${wsBase()}/${encodeURIComponent(this.name)}` + (qs ? `?${qs}` : '')
     const ws = new WebSocket(url)
@@ -129,6 +152,8 @@ export class Connection {
       try { m = JSON.parse(ev.data) } catch { return }
       if (m.type === 'joined') {
         if (m.token) session.token = m.token
+        // özel masa: jeton geçersizleşirse (süre doldu) yeniden yüklemede aynı koda katıl, yeni masa kurma
+        if (m.private && m.code) { this.spec = { kind: 'code', code: m.code }; session.join = this.spec }
         // bağlantı yokken biriken (hamle dışı) istekler; hamleler bayat olabilir, gönderilmez
         const q = this.queue.filter((x) => x.type !== 'move')
         this.queue = []
@@ -142,6 +167,12 @@ export class Connection {
       this.ws = null
       if (this.stopped) return this.setStatus('closed')
       if (ev.code === 4000) return this.setStatus('closed') // aynı koltuğa başka sekme bağlandı
+      if (ev.code === 4001) { // masaya girilemedi (kod yok, dolu, başladı): tekrar deneme yok
+        this.stopped = true
+        session.token = null
+        session.join = null
+        return this.setStatus('closed')
+      }
       this.scheduleRetry()
     }
   }

@@ -3,11 +3,9 @@
 
 import { computeGeometry, handSlots, relSeat, type Geometry, type Pt } from './geometry'
 import { ghostPlace, snakeLayout, type Place } from './layout'
-import { mustPass, optionsFor, visibleHand, type Model } from './model'
+import { isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, visibleHand, type Model } from './model'
 import { isDouble, teamOf, tileId, type MoveDict, type Tile } from './protocol'
 import { makeTile, nearestRot, TileSprite, type T } from './tiles'
-
-const BOT_SEATS = new Set([1, 3])
 
 export interface Target {
   move: MoveDict
@@ -19,6 +17,20 @@ export interface ViewHooks {
   onRematch: () => void
   onJoin: (name: string, players?: number) => void
   onLeave: () => void
+  /** özel masa (F-02): kur, koda katıl, koltuğa otur, boş koltuğu bota ver/aç, başlat */
+  onCreate: (name: string, players: number) => void
+  onJoinCode: (name: string, code: string) => void
+  onSeat: (seat: number) => void
+  onBot: (seat: number, on: boolean) => void
+  onStart: () => void
+}
+
+/** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur) */
+export function inviteLink(code: string): string {
+  const u = new URL(location.href)
+  u.searchParams.set('oda', code)
+  u.hash = ''
+  return u.toString()
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
@@ -47,7 +59,7 @@ export class View {
   private endsLayer: HTMLElement
   private sprites = new Map<string, TileSprite>()
   private seats: Record<1 | 2 | 3, SeatEls>
-  private hud: { a: HTMLElement; b: HTMLElement; barA: HTMLElement; barB: HTMLElement; meta: HTMLElement; lblA: HTMLElement }
+  private hud: { a: HTMLElement; b: HTMLElement; barA: HTMLElement; barB: HTMLElement; meta: HTMLElement; lblA: HTMLElement; lblB: HTMLElement }
   private banner: HTMLElement
   private toast: HTMLElement
   private hint: HTMLElement
@@ -56,6 +68,14 @@ export class View {
   private lobby: HTMLElement
   private waiting: HTMLElement
   private nameInput: HTMLInputElement
+  private codeInput: HTMLInputElement
+  private inviteNote: HTMLElement
+  private joinBtn: HTMLButtonElement
+  private lobbyErr: HTMLElement
+  private setupPlayers = 4
+  private room: HTMLElement
+  private roomEls!: { code: HTMLElement; seats: HTMLElement; status: HTMLElement; start: HTMLButtonElement; share: HTMLButtonElement }
+  private shownLobby: unknown = null
   private lastBubbleSeq = -1
   private lastNoticeSeq = 0
   private toastTimer: number | undefined
@@ -88,8 +108,8 @@ export class View {
     const meta = h('span', 'meta', mid, '101')
     const b = h('div', 'team b', pill)
     const sb = h('span', 'pts', b, '0')
-    h('span', 'lbl', b, 'Bot')
-    this.hud = { a: sa, b: sb, barA, barB, meta, lblA }
+    const lblB = h('span', 'lbl', b, 'Bot')
+    this.hud = { a: sa, b: sb, barA, barB, meta, lblA, lblB }
     this.banner = h('div', 'banner', this.table)
     // koltuklar
     const mkSeat = (rel: 1 | 2 | 3): SeatEls => {
@@ -136,12 +156,44 @@ export class View {
     const duo = h('button', 'secondary duo', card, 'Bota karşı (2 kişi)')
     duo.type = 'button'
     duo.addEventListener('click', () => this.hooks.onJoin(this.nameInput.value.trim() || 'Oyuncu', 2))
-    h('p', 'tiny', card, '4 kişi: 2 insan + 2 yapay zekâ; iki sekmede aynı adla girersen iki eli birden oynarsın (kayıtta işaretlenir). 2 kişi: sen ve yapay zekâ, bazardan 2\'şer çekilir.')
+    // arkadaşlarla (F-02): masa kur ya da davet koduyla katıl
+    h('div', 'sep', card, 'Arkadaşlarla')
+    const openSetup = h('button', 'secondary create-open', card, 'Masa kur')
+    openSetup.type = 'button'
+    openSetup.addEventListener('click', () => this.lobby.classList.add('setup-open'))
+    this.inviteNote = h('p', 'invite', card)
+    const jr = h('div', 'joinrow', card)
+    this.codeInput = h('input', 'code', jr)
+    this.codeInput.placeholder = 'Masa kodu'
+    this.codeInput.maxLength = 5
+    this.codeInput.autocapitalize = 'characters'
+    this.codeInput.setAttribute('autocomplete', 'off')
+    this.codeInput.addEventListener('input', () => { this.codeInput.value = this.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })
+    this.joinBtn = h('button', 'secondary join', jr, 'Katıl')
+    this.joinBtn.type = 'button'
+    const joinCode = () => {
+      const c = this.codeInput.value.trim()
+      if (c.length < 5) { this.lobbyErr.textContent = 'Masa kodu 5 karakter'; this.codeInput.focus(); return }
+      this.hooks.onJoinCode(this.nameInput.value.trim() || 'Oyuncu', c)
+    }
+    this.joinBtn.addEventListener('click', joinCode)
+    // davetle gelende Enter masaya katılır (otomatik eşleşmeye değil)
+    for (const el of [this.codeInput, this.nameInput]) {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (el === this.codeInput || this.lobby.classList.contains('invited'))) {
+          e.preventDefault()
+          joinCode()
+        }
+      })
+    }
+    this.lobbyErr = h('p', 'err', card)
+    h('p', 'tiny', card, '4 kişi: 2 insan + 2 yapay zekâ; iki sekmede aynı adla girersen iki eli birden oynarsın (kayıtta işaretlenir). 2 kişi: sen ve yapay zekâ, bazardan 2\'şer çekilir. Masa kurunca kodu arkadaşlarına gönder; boş koltuklara yapay zekâ oturur.')
     card.addEventListener('submit', (e) => {
       e.preventDefault()
       const n = this.nameInput.value.trim() || 'Oyuncu'
       this.hooks.onJoin(n)
     })
+    this.buildSetup()
     // bekleme
     this.waiting = h('div', 'screen waiting', root)
     const wc = h('div', 'card', this.waiting)
@@ -151,10 +203,145 @@ export class View {
     const leave = h('button', 'secondary', wc, 'Vazgeç')
     leave.type = 'button'
     leave.addEventListener('click', () => this.hooks.onLeave())
+    // özel masa (F-02)
+    this.room = h('div', 'screen room', root)
+    this.buildRoom()
+  }
+
+  /** Masa kurma ayarları (F-06'nın yeri): yalnız motorda olan modlar açık (101, 2 ya da 4 kişi, takımlı). */
+  private buildSetup() {
+    const card = h('div', 'card setup', this.lobby)
+    h('h2', '', card, 'Masa kur')
+    const group = (label: string) => {
+      h('div', 'glabel', card, label)
+      return h('div', 'chips', card)
+    }
+    const chip = (parent: HTMLElement, text: string, on: boolean, disabled = false) => {
+      const b = h('button', `chip${on ? ' on' : ''}`, parent, text)
+      b.type = 'button'
+      b.disabled = disabled
+      return b
+    }
+    const game = group('Oyun')
+    chip(game, '101', true)
+    chip(game, 'Telefon · yakında', false, true)
+    const cnt = group('Oyuncu')
+    const c4 = chip(cnt, "4 kişi · 2'ye 2", true)
+    const c2 = chip(cnt, '2 kişi', false)
+    c4.dataset.players = '4'
+    c2.dataset.players = '2'
+    const teams = group('Takım')
+    const tTeam = chip(teams, 'Takımlı', true)
+    const tSolo = chip(teams, 'Takımsız · yakında', false, true)
+    const note = h('p', 'tiny', card)
+    const sync = () => {
+      c4.classList.toggle('on', this.setupPlayers === 4)
+      c2.classList.toggle('on', this.setupPlayers === 2)
+      tTeam.classList.toggle('on', this.setupPlayers === 4)
+      tTeam.disabled = this.setupPlayers === 2
+      tSolo.disabled = true
+      note.textContent = this.setupPlayers === 4
+        ? "101 puan, 2'ye 2 takım. Masayı kurunca kodu paylaş; arkadaşlar istediği koltuğa oturur, boş koltuklara yapay zekâ."
+        : '101 puan, bazarlı 2 kişilik. Arkadaşın gelmezse yapay zekâya karşı oynarsın.'
+    }
+    for (const c of [c4, c2]) c.addEventListener('click', () => { this.setupPlayers = Number(c.dataset.players); sync() })
+    sync()
+    const go = h('button', 'primary create', card, 'Masayı kur')
+    go.type = 'button'
+    go.addEventListener('click', () => this.hooks.onCreate(this.nameInput.value.trim() || 'Oyuncu', this.setupPlayers))
+    const back = h('button', 'secondary', card, 'Geri')
+    back.type = 'button'
+    back.addEventListener('click', () => this.lobby.classList.remove('setup-open'))
+  }
+
+  private buildRoom() {
+    const card = h('div', 'card', this.room)
+    h('div', 'glabel', card, 'Masa kodu')
+    const code = h('div', 'roomcode', card)
+    const share = h('button', 'secondary share', card, 'Davet bağlantısını paylaş')
+    share.type = 'button'
+    share.addEventListener('click', () => void this.share())
+    const seats = h('div', 'seatgrid', card)
+    const status = h('p', 'tiny', card)
+    const start = h('button', 'primary start', card, 'Başlat')
+    start.type = 'button'
+    start.addEventListener('click', () => { start.disabled = true; this.hooks.onStart() })
+    const leave = h('button', 'secondary leave', card, 'Masadan çık')
+    leave.type = 'button'
+    leave.addEventListener('click', () => this.hooks.onLeave())
+    this.roomEls = { code, seats, status, start, share }
+  }
+
+  private async share() {
+    const lb = this.model?.lobby
+    if (!lb) return
+    const url = inviteLink(lb.code)
+    const text = `Domino masama gel: ${lb.code}`
+    const btn = this.roomEls.share
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: 'Domino', text, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      btn.textContent = 'Bağlantı kopyalandı'
+    } catch {
+      btn.textContent = url // pano yoksa bağlantı görünsün
+    }
+    window.setTimeout(() => { btn.textContent = 'Davet bağlantısını paylaş' }, 2500)
+  }
+
+  private renderRoom() {
+    const m = this.model
+    const lb = m.lobby
+    if (m.screen !== 'room' || !lb || this.shownLobby === lb) return
+    this.shownLobby = lb
+    this.roomEls.code.textContent = lb.code
+    const grid = this.roomEls.seats
+    grid.innerHTML = ''
+    grid.dataset.n = String(lb.num_players)
+    const me = lb.your_seat ?? 0
+    for (const s of lb.seats) {
+      const rel = relSeat(s.seat, me, lb.num_players)
+      const el = h('div', `rseat rel${rel} team-${teamOf(s.seat) === 0 ? 'a' : 'b'}`, grid)
+      el.dataset.seat = String(s.seat)
+      const mine = s.seat === lb.your_seat
+      const free = !s.name && !s.bot
+      el.classList.toggle('mine', mine)
+      el.classList.toggle('free', free)
+      el.classList.toggle('bot', s.bot)
+      h('div', 'nm', el, s.name ?? (s.bot ? 'Yapay zekâ' : 'Boş'))
+      const team = lb.num_players === 4 ? `Takım ${teamOf(s.seat) === 0 ? 'A' : 'B'}` : `P${s.seat + 1}`
+      const tags = [team, mine ? 'sen' : '', s.host ? 'kurucu' : '', s.away ? 'bağlantı bekleniyor' : '', free ? 'dokun, otur' : '']
+      h('div', 'sub', el, tags.filter(Boolean).join(' · '))
+      if (free) el.addEventListener('click', () => this.hooks.onSeat(s.seat))
+      if (lb.is_host && !s.name) {
+        const t = h('button', 'tog', el, s.bot ? 'Arkadaşa aç' : 'Bota ver')
+        t.type = 'button'
+        t.addEventListener('click', (e) => { e.stopPropagation(); this.hooks.onBot(s.seat, !s.bot) })
+      }
+    }
+    const empty = lb.seats.filter((s) => !s.name).length
+    this.roomEls.start.style.display = lb.is_host ? '' : 'none'
+    this.roomEls.start.disabled = false
+    this.roomEls.status.textContent = lb.is_host
+      ? empty ? `Arkadaşların gelince Başlat'a bas; boş ${empty === 1 ? 'koltuğa' : 'koltuklara'} yapay zekâ oturur.` : 'Masa dolu, başlatabilirsin.'
+      : 'Masayı kuranın başlatması bekleniyor…'
   }
 
   setName(n: string) {
     this.nameInput.value = n
+  }
+
+  /** Davet bağlantısıyla gelindi (?oda=KOD): kod yazılı, Enter masaya katılır. */
+  setInvite(code: string | null) {
+    this.lobby.classList.toggle('invited', !!code)
+    if (code) {
+      this.codeInput.value = code
+      this.inviteNote.textContent = `Davet: masa ${code} · adını yaz, Katıl'a bas`
+    } else {
+      this.inviteNote.textContent = ''
+    }
   }
 
   /** Çizim isteği (bir kare içinde birleştirilir). */
@@ -381,6 +568,11 @@ export class View {
     this.renderHint()
     this.renderOverlay()
     this.renderNotice()
+    this.renderRoom()
+    if (m.screen === 'lobby') {
+      this.lobbyErr.textContent = m.joinError ?? ''
+      if (m.joinError) this.lobby.classList.remove('setup-open')
+    }
     this.lastHandIds = hand.map(tileId)
   }
 
@@ -388,10 +580,14 @@ export class View {
     const m = this.model
     const sc = m.match?.score ?? [0, 0]
     const target = m.match?.target ?? 101
-    this.hud.a.textContent = String(sc[0])
-    this.hud.b.textContent = String(sc[1])
-    this.hud.barA.style.width = `${Math.min(100, (sc[0] / target) * 100)}%`
-    this.hud.barB.style.width = `${Math.min(100, (sc[1] / target) * 100)}%`
+    // solda benim takımım (özel masada B takımında da oturabilirim, F-02)
+    const mine = myTeam(m)
+    const [us, them] = [sc[mine], sc[1 - mine]]
+    this.hud.a.textContent = String(us)
+    this.hud.b.textContent = String(them)
+    this.hud.barA.style.width = `${Math.min(100, (us / target) * 100)}%`
+    this.hud.barB.style.width = `${Math.min(100, (them / target) * 100)}%`
+    this.hud.lblB.textContent = oppLabel(m) === 'Yapay zekâ' ? 'Bot' : oppLabel(m)
     this.hud.meta.textContent = `${target}'e · Tur ${m.match?.round_no ?? 1}` + (m.players === 2 ? ` · Bazar ${m.boneyard}` : '')
     this.hud.lblA.textContent = m.players === 2 ? 'Sen' : 'Biz'
     const st = this.netState
@@ -410,18 +606,19 @@ export class View {
       const p = duo ? 1 - m.me : (m.me + rel) % 4
       const pt = g.seats[rel]
       s.root.style.transform = `translate(${pt.x}px, ${pt.y}px)`
-      const isBot = duo ? p === 1 : BOT_SEATS.has(p)
+      const isBot = isBotSeat(m, p)
       s.av.firstElementChild!.textContent = `P${p + 1}`
-      s.root.classList.toggle('team-a', teamOf(p) === 0)
-      s.root.classList.toggle('team-b', teamOf(p) === 1)
-      const nm = isBot ? 'Yapay zekâ' : m.names[p] || 'Partner'
+      // renk: benim takımım hep A rengi
+      s.root.classList.toggle('team-a', teamOf(p) === myTeam(m))
+      s.root.classList.toggle('team-b', teamOf(p) !== myTeam(m))
+      const nm = seatLabel(m, p)
       s.name.textContent = nm
       const n = m.handSizes[p] ?? 0
       s.sub.textContent = m.roundOver ? '' : `${n} taş`
       const turn = !m.roundOver && m.current === p && m.screen === 'game'
       s.root.classList.toggle('turn', turn)
       s.root.classList.toggle('thinking', turn && isBot)
-      s.root.classList.toggle('away', !isBot && m.partnerAway)
+      s.root.classList.toggle('away', !isBot && m.away.includes(p))
       // arka yüzler
       const want = m.roundOver ? 0 : n
       while (s.backs.children.length > want) s.backs.lastElementChild!.remove()
@@ -465,8 +662,7 @@ export class View {
       if (pass) text = 'Oynanacak taşın yok'
       else if (myTurn) text = m.board.length === 0 ? 'Sıra sende · açılış taşını sürükle ya da dokun' : 'Sıra sende · sürükle ya da dokun'
       else if (m.current >= 0) {
-        const rel = relSeat(m.current, m.me, m.players)
-        text = rel === 2 && m.players === 4 ? `${m.names[m.current] || 'Partner'} oynuyor…` : 'Yapay zekâ düşünüyor…'
+        text = isBotSeat(m, m.current) ? 'Yapay zekâ düşünüyor…' : `${seatLabel(m, m.current)} oynuyor…`
       }
       if (m.last && m.last.player === m.me && m.last.kind === 'pass' && !myTurn) text = 'Pas geçtin · ' + text
     }
@@ -485,10 +681,13 @@ export class View {
     }
     if (this.shownRoundOver === ro) return
     this.shownRoundOver = ro
-    const won = ro.round_winner_team === 0
+    const mine = myTeam(m)
+    const won = ro.round_winner_team === mine
+    const opp = oppLabel(m)
+    const oppName = opp === 'Yapay zekâ' ? 'yapay zekâ' : opp === 'Rakip' ? 'rakipler' : opp
     const title = ro.match_winner !== null
-      ? (ro.match_winner === 0 ? 'Maçı kazandınız!' : 'Maçı yapay zekâ kazandı')
-      : ro.round_winner_team === null ? 'Kapandı · berabere' : won ? 'Turu kazandınız' : 'Turu yapay zekâ aldı'
+      ? (ro.match_winner === mine ? 'Maçı kazandınız!' : `Maçı ${oppName} kazandı`)
+      : ro.round_winner_team === null ? 'Kapandı · berabere' : won ? 'Turu kazandınız' : `Turu ${oppName} aldı`
     const [l1, l2] = ro.winner.split('\n')
     const sc = ro.match.score
     const tgt = ro.match.target
@@ -498,8 +697,8 @@ export class View {
     h('h2', '', card, title)
     h('p', 'muted', card, l1 ?? '')
     const bars = h('div', 'bars', card)
-    for (const [team, lbl] of [[0, m.players === 2 ? 'Sen' : 'Biz'], [1, 'Yapay zekâ']] as const) {
-      const row = h('div', `row t${team}`, bars)
+    for (const [team, lbl] of [[mine, m.players === 2 ? 'Sen' : 'Biz'], [1 - mine, opp]] as const) {
+      const row = h('div', `row t${team === mine ? 0 : 1}`, bars)
       h('span', 'lbl', row, lbl)
       const bar = h('div', 'bar', row)
       const fill = h('i', '', bar)
