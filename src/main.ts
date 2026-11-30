@@ -17,7 +17,7 @@ const root = document.getElementById('app')!
 const view = new View(root, {
   onPlay: (mv) => play(mv),
   onRematch: () => conn.send({ type: 'rematch' }),
-  onJoin: (name, players) => conn.fresh(name, players),
+  onJoin: (name, players, level) => conn.fresh(name, players === 2 ? 2 : { kind: 'auto', players: 4, level }),
   onLeave: () => {
     conn.leave()
     setInviteUrl(null)

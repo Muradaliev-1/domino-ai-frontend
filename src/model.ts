@@ -40,6 +40,8 @@ export interface Model {
   lobby: LobbyMsg | null
   /** özel masa mı (davet kodlu) */
   privateRoom: boolean
+  /** otomatik 4 kişilik odanın yapay zekâ seviyesi (A-12; sunucunun joined mesajından) */
+  level: string | null
   /** lobide gösterilecek hata (ör. kod bulunamadı) */
   joinError: string | null
   /** iyimser hamle: sunucu onaylayana kadar önceki durum (hata gelirse geri dönülür) */
@@ -61,7 +63,7 @@ export function initialModel(): Model {
     screen: 'lobby', me: 0, names: {}, board: [], anchor: 0, hand: [], handSizes: [7, 7, 7, 7], current: -1,
     legal: [], ends: [-1, -1], match: null, roundOver: null, last: null, seq: 0, thinking: null,
     notice: null, noticeSeq: 0, away: [], pending: null, roomId: null,
-    players: 4, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, joinError: null,
+    players: 4, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, level: null, joinError: null,
     mustDraw: false, drawBusy: false,
   }
 }
@@ -125,6 +127,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         me: msg.seat ?? (msg.slot === 1 ? 2 : 0),
         players,
         privateRoom: !!msg.private,
+        level: msg.level ?? null,
         joinError: null,
         screen: msg.resumed ? m.screen === 'lobby' ? (msg.waiting ? wait : 'game') : m.screen : wait,
         ...(msg.resumed ? {} : { board: [], anchor: 0, roundOver: null, match: null, last: null, lobby: null, away: [], bots: defaultBots(players) }),

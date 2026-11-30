@@ -87,7 +87,7 @@ export interface MoveMsg {
 }
 
 export type ServerMsg =
-  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null }
+  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null; level?: string | null }
   | LobbyMsg
   | { type: 'drew'; player: number; count: number; boneyard_size: number }
   | { type: 'room_full'; message: string }

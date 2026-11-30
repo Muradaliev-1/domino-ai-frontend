@@ -15,7 +15,7 @@ export interface Target {
 export interface ViewHooks {
   onPlay: (mv: MoveDict) => void
   onRematch: () => void
-  onJoin: (name: string, players?: number) => void
+  onJoin: (name: string, players?: number, level?: string) => void
   onLeave: () => void
   /** özel masa (F-02): kur, koda katıl, koltuğa otur, boş koltuğu bota ver/aç, başlat */
   onCreate: (name: string, players: number, level?: string) => void
@@ -34,6 +34,14 @@ export const LEVELS: { key: string; label: string; note: string }[] = [
   { key: 'zor', label: 'Zor', note: 'Zor: her hamlede olası elleri tahmin edip ileriyi hesaplar.' },
   { key: 'usta', label: 'Usta', note: 'Usta: eğitilmiş yapay zekâ + ileriyi hesaplama, en güçlüsü.' },
 ]
+
+function loadLevel(): string {
+  try {
+    const v = window.localStorage.getItem('domino.level')
+    if (v && LEVELS.some((l) => l.key === v)) return v
+  } catch { /* depolama yok */ }
+  return 'zor'
+}
 
 /** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur) */
 export function inviteLink(code: string): string {
@@ -88,7 +96,10 @@ export class View {
   private joinBtn: HTMLButtonElement
   private lobbyErr: HTMLElement
   private setupPlayers = 4
-  private setupLevel = 'zor'
+  private setupLevel = loadLevel()
+  /** seviye iki yerde seçilir (ana kart, masa kur); seçilince ikisi de yenilenir */
+  private levelSyncs: (() => void)[] = []
+  private waitLevel!: HTMLElement
   private room: HTMLElement
   private roomEls!: { code: HTMLElement; seats: HTMLElement; status: HTMLElement; level: HTMLElement; start: HTMLButtonElement; share: HTMLButtonElement }
   private shownLobby: unknown = null
@@ -180,6 +191,21 @@ export class View {
     this.nameInput.maxLength = 20
     this.nameInput.setAttribute('autocomplete', 'nickname')
     this.nameInput.enterKeyHint = 'go'
+    // A-12: otomatik 4 kişilik oda da seviyeyle; aynı seviyeyi seçenler eşleşir
+    h('div', 'glabel', card, 'Yapay zekâ')
+    const qlv = h('div', 'chips qlevel', card)
+    const qChips = LEVELS.map((l) => {
+      const c = h('button', 'chip level', qlv, l.label)
+      c.type = 'button'
+      c.dataset.level = l.key
+      c.addEventListener('click', () => this.pickLevel(l.key))
+      return c
+    })
+    const qNote = h('p', 'tiny lvnote', card)
+    this.levelSyncs.push(() => {
+      for (const c of qChips) c.classList.toggle('on', c.dataset.level === this.setupLevel)
+      qNote.textContent = LEVELS.find((l) => l.key === this.setupLevel)?.note ?? ''
+    })
     const go = h('button', 'primary', card, 'Oyna (4 kişi)')
     go.type = 'submit'
     // 2 kişilik (R-20..R-28): sen ve yapay zekâ, bazarlı; bekleme yok
@@ -221,7 +247,7 @@ export class View {
     card.addEventListener('submit', (e) => {
       e.preventDefault()
       const n = this.nameInput.value.trim() || 'Oyuncu'
-      this.hooks.onJoin(n)
+      this.hooks.onJoin(n, 4, this.setupLevel)
     })
     this.buildSetup()
     // bekleme
@@ -229,13 +255,20 @@ export class View {
     const wc = h('div', 'card', this.waiting)
     h('div', 'spinner', wc)
     h('h2', '', wc, 'Partner bekleniyor')
-    h('p', 'muted', wc, 'İkinci oyuncu girince oyun başlar. Bu sayfayı başka bir sekmede de açabilirsin.')
+    h('p', 'muted', wc, 'Aynı yapay zekâ seviyesini seçen ikinci oyuncu girince oyun başlar. Bu sayfayı başka bir sekmede de açabilirsin.')
+    this.waitLevel = h('p', 'tiny wlevel', wc)
     const leave = h('button', 'secondary', wc, 'Vazgeç')
     leave.type = 'button'
     leave.addEventListener('click', () => this.hooks.onLeave())
     // özel masa (F-02)
     this.room = h('div', 'screen room', root)
     this.buildRoom()
+  }
+
+  private pickLevel(key: string) {
+    this.setupLevel = key
+    try { window.localStorage.setItem('domino.level', key) } catch { /* depolama yok */ }
+    for (const f of this.levelSyncs) f()
   }
 
   /** Masa kurma ayarları (F-06'nın yeri): yalnız motorda olan modlar açık (101, 2 ya da 4 kişi, takımlı). */
@@ -269,7 +302,7 @@ export class View {
       const c = chip(lv, l.label, l.key === this.setupLevel)
       c.classList.add('level')
       c.dataset.level = l.key
-      c.addEventListener('click', () => { this.setupLevel = l.key; sync() })
+      c.addEventListener('click', () => this.pickLevel(l.key))
       return c
     })
     const lvNote = h('p', 'tiny lvnote', card)
@@ -292,7 +325,8 @@ export class View {
         : '101 puan, bazarlı 2 kişilik. Arkadaşın gelmezse yapay zekâya karşı oynarsın.'
     }
     for (const c of [c4, c2]) c.addEventListener('click', () => { this.setupPlayers = Number(c.dataset.players); sync() })
-    sync()
+    this.levelSyncs.push(sync)
+    for (const f of this.levelSyncs) f()
     const go = h('button', 'primary create', card, 'Masayı kur')
     go.type = 'button'
     go.addEventListener('click', () => this.hooks.onCreate(this.nameInput.value.trim() || 'Oyuncu', this.setupPlayers,
@@ -627,6 +661,8 @@ export class View {
     this.renderOverlay()
     this.renderNotice()
     this.renderRoom()
+    const wl = LEVELS.find((l) => l.key === m.level)
+    this.waitLevel.textContent = wl ? `Yapay zekâ: ${wl.label}` : ''
     if (m.screen === 'lobby') {
       this.lobbyErr.textContent = m.joinError ?? ''
       if (m.joinError) this.lobby.classList.remove('setup-open')
