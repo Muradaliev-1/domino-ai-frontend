@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { model, playOne } from './helpers'
+import { model, playOne, openDomino } from './helpers'
 
 // 2 kişilik mod (R-20..R-28): sen ve yapay zekâ, bazarlı, bekleme yok
 test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk, bazar sayısı, iki tur biter', async ({ browser }) => {
@@ -8,7 +8,7 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await page.goto('/')
+  await openDomino(page)
   await page.fill('input.name', 'Tek')
   await page.click('button.duo')
   await expect.poll(async () => (await model(page)).screen).toBe('game')
@@ -38,7 +38,10 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
       await expect(page.locator('.bazar .bcount')).toHaveText(`Bazar ${before}`)
       await expect(page.locator('.passbtn.show')).toHaveCount(0)
       expect(m.legal).toEqual([])
-    } else if (!m.drawBusy) await expect(page.locator('.bazar.show')).toHaveCount(0)
+    } else if (!m.drawBusy) {
+      // panel kapalı olmalı; arada bot oynayıp sıra bazara geldiyse (güncel modelde mustDraw) açık olması doğru
+      await expect.poll(async () => (await page.locator('.bazar.show').count()) === 0 || !!(await model(page)).mustDraw).toBe(true)
+    }
     if (!(await playOne(page, 'tap'))) await page.waitForTimeout(120)
     const after = ((await model(page)) as unknown as { boneyard: number }).boneyard
     if (after < before) draws++

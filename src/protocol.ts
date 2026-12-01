@@ -76,6 +76,11 @@ export interface GameOverMsg {
   match: MatchPublic
   match_winner: 0 | 1 | null
   num_players?: number
+  /** Ü1 dil bağımsız ayrıntı (eski sunucu göndermez) */
+  round_no?: number
+  points?: number
+  pot_add?: number
+  waiting13?: number
 }
 
 export interface MoveMsg {
@@ -91,7 +96,7 @@ export type ServerMsg =
   | LobbyMsg
   | { type: 'drew'; player: number; count: number; boneyard_size: number }
   | { type: 'room_full'; message: string }
-  | { type: 'game_started'; message: string; players: Record<string, string>; seat_names?: Record<string, string> }
+  | { type: 'game_started'; message: string; players: Record<string, string>; seat_names?: Record<string, string>; round_no?: number; starter?: number }
   | GameStateMsg
   | GameOverMsg
   | MoveMsg

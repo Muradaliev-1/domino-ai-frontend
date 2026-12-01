@@ -4,6 +4,9 @@ import { initialModel, playLocal, reduce, type Model } from './model'
 import { Connection, session } from './net'
 import type { ServerMsg } from './protocol'
 import { View } from './view'
+import { lang } from './i18n'
+
+document.documentElement.lang = lang()
 
 let model: Model = initialModel()
 // son mesajların kısa kaydı (hata ayıklama ve testler için)
@@ -87,6 +90,7 @@ document.addEventListener('visibilitychange', () => {
 const savedName = session.name
 if (savedName) view.setName(savedName)
 const invited = new URLSearchParams(location.search).get('oda')
+try { if (window.sessionStorage.getItem('domino.menu') === 'domino') view.showDomino() } catch { /* depolama yok */ }
 if (invited) view.setInvite(invited.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
 update(model)
 if (savedName && session.token) conn.connect(savedName)

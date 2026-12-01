@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { computeGeometry, handSlots, relSeat } from '../src/geometry'
 import { applyLocal, initialModel, oppLabel, optionsFor, playLocal, reduce, seatLabel, visibleHand, type Model } from '../src/model'
 import type { GameStateMsg, MoveDict, Tile } from '../src/protocol'
+import { DICT, errText, setLang, t } from '../src/i18n'
+
+// metin beklentileri Türkçe (Ü1: arayüz dili seçilebilir)
+setLang('tr')
 
 function state(over: Partial<GameStateMsg> = {}): GameStateMsg {
   return {
@@ -203,5 +207,37 @@ describe('geometry', () => {
     const l = computeGeometry(1280, 720)
     expect(p.vertical).toBe(true)
     expect(l.vertical).toBe(false)
+  })
+})
+
+describe('Ü1 dil altyapısı', () => {
+  it('her anahtar üç dilde dolu, yer tutucular aynı', () => {
+    for (const [k, e] of Object.entries(DICT)) {
+      const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join()
+      for (const l of ['az', 'tr', 'ru'] as const) {
+        expect(e[l], `${k}.${l}`).toBeTruthy()
+        expect(ph(e[l]), `${k}.${l}`).toBe(ph(e.tr))
+      }
+    }
+  })
+  it('sunucu hata kodu çevrilir, bilinmeyende sunucu metni', () => {
+    setLang('ru')
+    expect(errText('not_turn', 'x')).toBe('Сейчас не ваш ход!')
+    expect(errText('yeni_kod', 'Sunucu metni')).toBe('Sunucu metni')
+    expect(errText(undefined, 'Sunucu metni')).toBe('Sunucu metni')
+    setLang('az')
+    expect(t('level.show', { x: 'Orta' })).toBe('Süni intellekt: Orta')
+    setLang('tr')
+  })
+  it('model bildirimleri seçili dilde: tur başı, hata, oyuncu ayrıldı', () => {
+    setLang('ru')
+    let m: Model = reduce(initialModel(), { type: 'joined', room_id: 'r', slot: 0, message: '', waiting: false, num_players: 2, seat: 0 })
+    m = reduce(m, { type: 'game_started', message: 'Tur 1 başladı', players: { 0: 'Аня' }, round_no: 3, starter: 1 })
+    expect(m.notice).toBe('Раунд 3: начинает ИИ')
+    m = reduce(m, { type: 'error', reason: 'illegal', message: 'Yasadışı hamle!' })
+    expect(m.notice).toBe('Недопустимый ход!')
+    m = reduce(m, { type: 'game_started', message: 'Tur 1 başladı', players: { 0: 'Аня' } })
+    expect(m.notice).toBe('Tur 1 başladı')                                  // eski sunucu: alan yoksa sunucu metni
+    setLang('tr')
   })
 })

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { model, playRound } from './helpers'
+import { model, playRound, openDomino } from './helpers'
 
 // F-02 özel masa: masa kur, davet bağlantısıyla katıl, koltuk seç, boş koltuğu bota ver, kurucu başlatır
 
@@ -19,7 +19,7 @@ test('E-9 masa kur (4 kişi): davet bağlantısı, koltuk seçimi, bota ver, ba�
   const errors: string[] = []
   watchErrors(a, errors)
   watchErrors(b, errors)
-  await a.goto('/')
+  await openDomino(a)
   await a.fill('input.name', 'Ayla')
   await a.click('button.create-open')
   // F-06'nın yeri: yalnız motorda olan modlar açık
@@ -102,7 +102,7 @@ test('E-10 yanlış kod: lobide hata; 2 kişilik masada iki insan oynar', async 
   await a.click('button.create')
   await expect.poll(async () => (await lobby(a))?.code ?? '').toMatch(/^[A-Z2-9]{5}$/)
   const code = (await lobby(a))!.code
-  await b.goto('/')
+  await openDomino(b)
   await b.fill('input.name', 'Bora')
   await b.fill('input.code', code.toLowerCase())
   await b.click('button.join')

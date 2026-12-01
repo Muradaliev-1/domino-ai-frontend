@@ -2,6 +2,7 @@
 
 import { inferAnchor } from './layout'
 import type { GameOverMsg, GameStateMsg, LobbyMsg, MatchPublic, MoveDict, ServerMsg, Tile } from './protocol'
+import { errText, t } from './i18n'
 import { defaultBots, teamOf, tileId } from './protocol'
 
 /** room: özel masa lobisi (F-02), koltuklar ve davet kodu */
@@ -88,15 +89,15 @@ export const isBotSeat = (m: Model, p: number) => m.bots.includes(p)
 export const myTeam = (m: Model) => teamOf(m.me)
 /** Bir oyuncunun ekrandaki adı */
 export function seatLabel(m: Model, p: number): string {
-  if (isBotSeat(m, p)) return 'Yapay zekâ'
-  return m.names[p] || (teamOf(p) === myTeam(m) && m.players === 4 ? 'Partner' : 'Rakip')
+  if (isBotSeat(m, p)) return t('who.ai')
+  return m.names[p] || (teamOf(p) === myTeam(m) && m.players === 4 ? t('who.partner') : t('who.rival'))
 }
 /** Rakip tarafın kısa adı: hepsi bot → 'Yapay zekâ'; 2 kişide rakibin adı; yoksa 'Rakip' */
 export function oppLabel(m: Model): string {
   const opp = Array.from({ length: m.players }, (_, p) => p).filter((p) => teamOf(p) !== myTeam(m))
-  if (opp.every((p) => isBotSeat(m, p))) return 'Yapay zekâ'
+  if (opp.every((p) => isBotSeat(m, p))) return t('who.ai')
   if (m.players === 2) return seatLabel(m, opp[0])
-  return 'Rakip'
+  return t('who.rival')
 }
 
 function noted(m: Model, text: string): Model {
@@ -144,11 +145,12 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         screen: m.screen === 'game' ? m.screen : 'room',
       }
     case 'room_full':
-      return noted(m, 'Oda doldu, oyun başlıyor')
+      return noted(m, t('toast.full'))
     case 'game_started': {
       const names = seatNames(msg.seat_names, msg.players)
-      return noted({ ...m, screen: 'game', names, board: [], anchor: 0, roundOver: null, last: null, thinking: null, pending: null },
-        msg.message)
+      const next = { ...m, screen: 'game' as const, names, board: [], anchor: 0, roundOver: null, last: null, thinking: null, pending: null }
+      return noted(next, msg.round_no !== undefined && msg.starter !== undefined
+        ? t('toast.round', { n: msg.round_no, x: seatLabel(next, msg.starter) }) : msg.message)
     }
     case 'game_state': {
       const s: GameStateMsg = msg
@@ -203,7 +205,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       if (mine && m.mustDraw) return { ...m, handSizes: sizes, boneyard: msg.boneyard_size }
       // aynı oyuncunun art arda çekişleri tek bildirimde toplanır
       const total = m.drawRun && m.drawRun.player === msg.player && m.drawRun.seq === m.seq ? m.drawRun.n + msg.count : msg.count
-      const text = mine ? `Bazardan ${total} taş çektin` : `${seatLabel(m, msg.player)} bazardan ${total} taş çekti`
+      const text = mine ? t('toast.drewMe', { n: total }) : t('toast.drew', { x: seatLabel(m, msg.player), n: total })
       return noted({ ...m, handSizes: sizes, boneyard: msg.boneyard_size, drawRun: { player: msg.player, n: total, seq: m.seq } }, text)
     }
     case 'agent_thinking':
@@ -214,17 +216,18 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       // koltuk: yeni sunucu `seat` verir; eskisi slot (1 = koltuk 2). Bot devraldıysa beklenmiyor (bots durumla gelir)
       const seat = msg.seat ?? (msg.slot === 1 ? 2 : 0)
       const away = m.away.filter((p) => p !== seat)
-      return noted({ ...m, away: msg.bot ? away : [...away, seat] }, msg.message)
+      const who = m.names[seat] || seatLabel(m, seat)
+      return noted({ ...m, away: msg.bot ? away : [...away, seat] }, t(msg.bot ? 'toast.botTook' : 'toast.left', { x: who }))
     }
     case 'player_back': {
       const seat = msg.seat ?? (msg.slot === 1 ? 2 : 0)
-      return noted({ ...m, away: m.away.filter((p) => p !== seat) }, msg.message)
+      return noted({ ...m, away: m.away.filter((p) => p !== seat) }, t('toast.back', { x: m.names[seat] || seatLabel(m, seat) }))
     }
     case 'error':
       // masaya girilemedi (kod yok, dolu, başladı): lobiye dön, hata göster
-      if (msg.fatal) return { ...initialModel(), joinError: msg.message }
+      if (msg.fatal) return { ...initialModel(), joinError: errText(msg.reason, msg.message) }
       // iyimser hamle reddedildi: önceki duruma dön
-      return noted(m.pending ? { ...m.pending.snapshot, noticeSeq: m.noticeSeq } : { ...m, drawBusy: false }, msg.message)
+      return noted(m.pending ? { ...m.pending.snapshot, noticeSeq: m.noticeSeq } : { ...m, drawBusy: false }, errText(msg.reason, msg.message))
     case 'pong':
       return m
   }

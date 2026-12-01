@@ -38,11 +38,11 @@ export async function twoPlayers(
   }
   // yanlış backend'e bağlanmayı yakala (adres VITE_WS_URL ile test sunucusuna verilir)
   a.on('websocket', (ws) => { if (!ws.url().includes(':5199') && !ws.url().includes(':8765')) errors.push(`yanlış ws: ${ws.url()}`) })
-  await a.goto('/')
+  await openDomino(a)
   await a.fill('input.name', 'Ayla')
   await a.click('button.primary')
   await expect(a.locator('.waiting')).toBeVisible()
-  await b.goto('/')
+  await openDomino(b)
   await b.fill('input.name', 'Bora')
   await b.click('button.primary')
   for (const p of [a, b]) await expect.poll(async () => (await model(p)).screen).toBe('game')
@@ -233,4 +233,11 @@ export async function checkHand(page: Page) {
   }
   const xs = boxes.map((b) => [b.x, b.x + b.w]).sort((p, q) => p[0] - q[0])
   for (let i = 1; i < xs.length; i++) expect(xs[i][0]).toBeGreaterThanOrEqual(xs[i - 1][1] - 0.5)
+}
+
+/** Ü1: ana menüden domino menüsüne (davet bağlantısıyla gelende domino menüsü kendiliğinden açılır) */
+export async function openDomino(p: Page, path = '/') {
+  await p.goto(path)
+  await p.locator('.home .game.open').click()
+  await expect(p.locator('input.name')).toBeVisible()
 }

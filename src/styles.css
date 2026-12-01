@@ -584,3 +584,24 @@ button, input { font: inherit; color: inherit; }
 .bazar .bk:hover { transform: translateY(-4px); box-shadow: 0 6px 10px rgba(0, 0, 0, 0.5); }
 .bazar .bk.taken { opacity: 0; transform: translateY(-14px) scale(0.8); pointer-events: none; }
 .bazar.busy .bk { cursor: default; }
+
+/* ── Ü1 ana menü ─────────────────────────────────── */
+.lobby > form.card { display: none; }
+.lobby.domino > form.card { display: flex; }
+.lobby.domino > .home { display: none; }
+.lobby.domino.setup-open > form.card { display: none; }
+.home { gap: 14px; }
+.games { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.game {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 120px;
+  padding: 14px 10px; border-radius: 16px; border: 1px solid var(--glass-line); background: rgba(0, 0, 0, 0.2);
+  color: var(--ink, #fff); cursor: pointer;
+}
+.game.open { border-color: var(--accent); background: rgba(245, 196, 81, 0.1); }
+.game.open:hover { background: rgba(245, 196, 81, 0.18); }
+.game .logo { transform: scale(0.7); margin: -8px 0; }
+.game .gname { font-size: 18px; font-weight: 750; }
+.game .gnote { font-size: 12px; color: var(--ink-dim); }
+.game.soon { cursor: default; opacity: 0.5; }
+.linkbtn.tohome { align-self: flex-start; border: 0; background: transparent; color: var(--ink-dim); font-size: 14px; padding: 0; cursor: pointer; }
+.linkbtn.tohome:hover { color: var(--ink, #fff); }

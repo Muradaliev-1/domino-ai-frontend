@@ -16,6 +16,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     channel: 'msedge',
+    // Ü1: arayüz dili tarayıcı dilinden; testler Türkçe metinlerle yazıldı
+    locale: 'tr-TR',
     headless: true,
     baseURL: `http://127.0.0.1:${FRONT}`,
     viewport: { width: 1280, height: 760 },

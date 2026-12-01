@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { model, playRound } from './helpers'
+import { model, playRound, openDomino } from './helpers'
 
 // A-12 otomatik 4 kişilik oda: ana kartta yapay zekâ seviyesi; aynı seviyeyi seçenler eşleşir, seçim hatırlanır
 
@@ -12,7 +12,7 @@ test('E-11 Oyna (4 kişi) seviyeyle: farklı seviye eşleşmez, aynı seviye eş
     p.on('pageerror', (e) => errors.push(String(e)))
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   }
-  await a.goto('/')
+  await openDomino(a)
   await expect(a.locator('.qlevel .chip.on')).toHaveText('Zor')          // varsayılan
   await a.fill('input.name', 'Ayla')
   await a.locator('.qlevel .chip[data-level="orta"]').click()
@@ -21,7 +21,7 @@ test('E-11 Oyna (4 kişi) seviyeyle: farklı seviye eşleşmez, aynı seviye eş
   await expect(a.locator('.waiting')).toBeVisible()
   await expect(a.locator('.waiting .wlevel')).toHaveText('Yapay zekâ: Orta')
   // Bora Usta seçer: Ayla'nın odasına düşmez, kendisi bekler
-  await b.goto('/')
+  await openDomino(b)
   await expect(b.locator('.qlevel .chip.on')).toHaveText('Orta')         // aynı tarayıcıda son seçim hatırlanır
   await b.fill('input.name', 'Bora')
   await b.locator('.qlevel .chip[data-level="usta"]').click()
