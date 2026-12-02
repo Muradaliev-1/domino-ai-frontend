@@ -72,6 +72,17 @@ export function handSlots(g: Geometry, n: number): Pt[] {
   return Array.from({ length: n }, (_, i) => ({ x: x0 + i * step, y: g.handY }))
 }
 
-/** Ekrandaki göreli koltuk. 2 kişilikte rakip karşıda (2). */
-export const relSeat = (player: number, me: number, players = 4): 0 | 1 | 2 | 3 =>
-  players === 2 ? (player === me ? 0 : 2) : ((((player - me) % 4) + 4) % 4 as 0 | 1 | 2 | 3)
+/** Ekrandaki göreli koltuk. 2 kişilikte rakip karşıda (2); 3 kişilikte sıradaki solda (1), sonraki sağda (3),
+ * üst koltuk boş: oyun sırası 4 kişilikteki gibi saat yönünün tersine (ben → sol → sağ). */
+export function relSeat(player: number, me: number, players = 4): 0 | 1 | 2 | 3 {
+  if (players === 2) return player === me ? 0 : 2
+  const d = (((player - me) % players) + players) % players
+  if (players === 3) return d === 0 ? 0 : d === 1 ? 1 : 3
+  return d as 0 | 1 | 2 | 3
+}
+/** Göreli koltuktaki oyuncu (relSeat'in tersi); o koltuk bu masada yoksa null. */
+export function seatAt(rel: 1 | 2 | 3, me: number, players = 4): number | null {
+  if (players === 2) return rel === 2 ? 1 - me : null
+  if (players === 3) return rel === 2 ? null : (me + (rel === 1 ? 1 : 2)) % 3
+  return (me + rel) % 4
+}

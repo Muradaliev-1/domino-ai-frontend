@@ -8,10 +8,11 @@ export interface MoveDict {
   is_pass: boolean
 }
 
+/** Maç durumu. Takımlıda iki taraf; takımsızda (F-08) oyuncu başına bir değer. */
 export interface MatchPublic {
-  score: [number, number]
-  pending: [number, number]
-  unlocked: [boolean, boolean]
+  score: number[]
+  pending: number[]
+  unlocked: boolean[]
   round_no: number
   target: number
 }
@@ -41,6 +42,10 @@ export interface GameStateMsg {
   must_draw?: boolean
   /** koltuk → insan adı (F-02; yoksa `players` slot düzeninde) */
   seat_names?: Record<string, string>
+  /** takımlı mı (F-08: false = takımsız, her koltuk kendi tarafı; yoksa true) */
+  teams?: boolean
+  /** bazar çekişi: 1 tek-tek, 2 cüt-cüt */
+  draw?: number
   /** şu an botun oynadığı koltuklar (asıl botlar + devralınan insan koltukları, F-02) */
   bot_seats?: number[]
 }
@@ -61,8 +66,11 @@ export interface LobbyMsg {
   your_seat: number | null
   is_host: boolean
   seats: LobbySeat[]
-  /** yapay zekâ seviyesi (A-12): 4 kişide kolay|orta|zor|usta, 2 kişide null */
+  /** yapay zekâ seviyesi (A-12): 4 kişilik takımlıda kolay|orta|zor|usta, diğerlerinde null */
   level?: string | null
+  /** F-08 masa ayarları */
+  teams?: boolean
+  draw?: number
 }
 
 export interface GameOverMsg {
@@ -72,10 +80,14 @@ export interface GameOverMsg {
   winner: string
   hands: Tile[][]
   reason: 'out' | 'blocked' | string
-  round_winner_team: 0 | 1 | null
+  /** turu kazanan taraf: takımlıda takım (0/1), takımsızda oyuncu; null = eşitlik */
+  round_winner_team: number | null
   match: MatchPublic
-  match_winner: 0 | 1 | null
+  match_winner: number | null
   num_players?: number
+  /** takımsızda false; taraf başına sayılan el toplamları (F-08) */
+  teams?: boolean
+  counted?: number[]
   /** Ü1 dil bağımsız ayrıntı (eski sunucu göndermez) */
   round_no?: number
   points?: number
@@ -92,7 +104,7 @@ export interface MoveMsg {
 }
 
 export type ServerMsg =
-  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null; level?: string | null }
+  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null; level?: string | null; teams?: boolean; draw?: number }
   | LobbyMsg
   | { type: 'drew'; player: number; count: number; boneyard_size: number }
   | { type: 'room_full'; message: string }
@@ -121,5 +133,5 @@ export const tileId = (t: readonly number[]): string => (t[0] <= t[1] ? `${t[0]}
 export const isDouble = (t: readonly number[]): boolean => t[0] === t[1]
 export const HUMAN_SEATS = [0, 2]
 /** Sunucu bot_seats göndermezse (eski sunucu) otomatik odanın sabit düzeni */
-export const defaultBots = (players: number): number[] => (players === 2 ? [1] : [1, 3])
+export const defaultBots = (players: number): number[] => (players === 2 ? [1] : players === 3 ? [1, 2] : [1, 3])
 export const teamOf = (p: number): 0 | 1 => (p % 2 === 0 ? 0 : 1)

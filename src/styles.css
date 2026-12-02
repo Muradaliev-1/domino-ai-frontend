@@ -529,6 +529,8 @@ button, input { font: inherit; color: inherit; }
   grid-template-columns: 1fr 1fr 1fr; grid-template-areas: '. t .' 'l . r' '. b .';
 }
 .seatgrid[data-n='2'] { grid-template-columns: 1fr; grid-template-areas: 't' 'b'; }
+/* 3 kişi (F-08): sol ve sağ üstte, ben altta */
+.seatgrid[data-n='3'] { grid-template-columns: 1fr 1fr; grid-template-areas: 'l r' 'b b'; }
 .rseat {
   position: relative; min-height: 64px; padding: 8px 6px; border-radius: 14px; border: 1px solid var(--glass-line);
   background: rgba(255, 255, 255, 0.04); display: flex; flex-direction: column; justify-content: center; gap: 2px;

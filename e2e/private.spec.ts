@@ -24,7 +24,7 @@ test('E-9 masa kur (4 kişi): davet bağlantısı, koltuk seçimi, bota ver, ba�
   await a.click('button.create-open')
   // F-06'nın yeri: yalnız motorda olan modlar açık
   await expect(a.locator('.setup .chip', { hasText: 'Telefon' })).toBeDisabled()
-  await expect(a.locator('.setup .chip', { hasText: 'Takımsız' })).toBeDisabled()
+  await expect(a.locator('.setup .chip', { hasText: 'Takımsız' })).toBeEnabled()     // F-08 (Ü2)
   // A-12 yapay zekâ seviyesi: varsayılan Zor, 2 kişide kapalı, Orta (eğitilmiş ağ) seçilir
   await expect(a.locator('.setup .chip.level.on')).toHaveText('Zor')
   await a.locator('.setup .chip', { hasText: '2 kişi' }).click()

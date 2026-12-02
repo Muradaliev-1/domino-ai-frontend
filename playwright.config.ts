@@ -33,6 +33,7 @@ export default defineConfig({
         PYTHONUTF8: '1',
         DOMINO_BOT_DELAY: '0.12',
         DOMINO_RECORD_PATH: join(tmpdir(), 'domino-e2e-records.jsonl'),
+        DOMINO_RECORD_PATH_NP: join(tmpdir(), 'domino-e2e-records-np.jsonl'),
       },
       timeout: 60_000,
     },

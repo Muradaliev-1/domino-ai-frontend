@@ -1,9 +1,9 @@
 // Ekran: tek `render(model)` her şeyi modelden çizer. Taşlar kimlikli ve kalıcı; animasyon önceki → yeni
 // konum farkından üretilir. Arka plandaki sekmede ya da gecikmiş çizimde animasyonsuz, doğrudan son durum.
 
-import { computeGeometry, handSlots, relSeat, type Geometry, type Pt } from './geometry'
+import { computeGeometry, handSlots, relSeat, seatAt, type Geometry, type Pt } from './geometry'
 import { ghostPlace, snakeLayout, type Place } from './layout'
-import { isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, visibleHand, type Model } from './model'
+import { freeForAll, isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, sideOf, visibleHand, type Model } from './model'
 import { isDouble, teamOf, tileId, type MoveDict, type Tile } from './protocol'
 import { makeTile, nearestRot, TileSprite, type T } from './tiles'
 import { lang, LANGS, setLang, t, type Key } from './i18n'
@@ -19,7 +19,7 @@ export interface ViewHooks {
   onJoin: (name: string, players?: number, level?: string) => void
   onLeave: () => void
   /** özel masa (F-02): kur, koda katıl, koltuğa otur, boş koltuğu bota ver/aç, başlat */
-  onCreate: (name: string, players: number, level?: string) => void
+  onCreate: (name: string, players: number, level?: string, opts?: { teams?: boolean; draw?: number }) => void
   onJoinCode: (name: string, code: string) => void
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
@@ -94,6 +94,8 @@ export class View {
   private joinBtn: HTMLButtonElement
   private lobbyErr: HTMLElement
   private setupPlayers = 4
+  private setupTeams = true      // 4 kişide takımlı / takımsız (F-08)
+  private setupDraw = 2          // 3 kişide bazar çekişi: 1 tek-tek, 2 cüt-cüt
   private setupLevel = loadLevel()
   /** seviye iki yerde seçilir (ana kart, masa kur); seçilince ikisi de yenilenir */
   private levelSyncs: (() => void)[] = []
@@ -337,12 +339,22 @@ export class View {
     chip(game, t('setup.telefon'), false, true)
     const cnt = group(t('setup.players'))
     const c4 = chip(cnt, t('setup.p4'), true)
+    const c3 = chip(cnt, t('setup.p3'), false)
     const c2 = chip(cnt, t('setup.p2'), false)
     c4.dataset.players = '4'
+    c3.dataset.players = '3'
     c2.dataset.players = '2'
     const teams = group(t('setup.team'))
     const tTeam = chip(teams, t('setup.teamOn'), true)
-    const tSolo = chip(teams, t('setup.solo'), false, true)
+    const tSolo = chip(teams, t('setup.solo'), false)
+    tTeam.addEventListener('click', () => { this.setupTeams = true; sync() })
+    tSolo.addEventListener('click', () => { this.setupTeams = false; sync() })
+    // 3 kişide bazar çekişi masa ayarı (F-08)
+    const dr = group(t('setup.draw'))
+    const d1 = chip(dr, t('setup.draw1'), false)
+    const d2 = chip(dr, t('setup.draw2'), true)
+    d1.addEventListener('click', () => { this.setupDraw = 1; sync() })
+    d2.addEventListener('click', () => { this.setupDraw = 2; sync() })
     // A-12: 2 kişide yapay zekâ tek (eğitilmiş ağ ve arama 4 kişilik oyunla eğitildi/ölçüldü)
     const lv = group(t('level.label'))
     const lvChips = LEVELS.map((l) => {
@@ -355,29 +367,40 @@ export class View {
     const lvNote = h('p', 'tiny lvnote', card)
     const note = h('p', 'tiny', card)
     const sync = () => {
-      c4.classList.toggle('on', this.setupPlayers === 4)
-      c2.classList.toggle('on', this.setupPlayers === 2)
-      tTeam.classList.toggle('on', this.setupPlayers === 4)
-      tTeam.disabled = this.setupPlayers === 2
-      tSolo.disabled = true
+      const n = this.setupPlayers
+      // seviye (A-12) yalnız 4 kişilik takımlı masada: ajanlar o oyunla eğitildi/ölçüldü
+      const leveled = n === 4 && this.setupTeams
+      c4.classList.toggle('on', n === 4)
+      c3.classList.toggle('on', n === 3)
+      c2.classList.toggle('on', n === 2)
+      tTeam.classList.toggle('on', n === 4 && this.setupTeams)
+      tSolo.classList.toggle('on', n === 3 || (n === 4 && !this.setupTeams))
+      tTeam.disabled = n !== 4
+      tSolo.disabled = n !== 4
+      d1.classList.toggle('on', n === 3 && this.setupDraw === 1)
+      d2.classList.toggle('on', n === 3 && this.setupDraw === 2)
+      d1.disabled = n !== 3
+      d2.disabled = n !== 3
       for (const c of lvChips) {
-        c.classList.toggle('on', this.setupPlayers === 4 && c.dataset.level === this.setupLevel)
-        c.disabled = this.setupPlayers === 2
+        c.classList.toggle('on', leveled && c.dataset.level === this.setupLevel)
+        c.disabled = !leveled
       }
-      lvNote.textContent = this.setupPlayers === 4
+      lvNote.textContent = leveled
         ? LEVELS.find((l) => l.key === this.setupLevel)?.note ?? ''
-        : t('setup.lv2')
-      note.textContent = this.setupPlayers === 4
-        ? t('setup.note4')
-        : t('setup.note2')
+        : n === 2 ? t('setup.lv2') : t('setup.lvSolo')
+      note.textContent = n === 2 ? t('setup.note2') : n === 3 ? t('setup.note3') : this.setupTeams ? t('setup.note4') : t('setup.noteSolo')
     }
-    for (const c of [c4, c2]) c.addEventListener('click', () => { this.setupPlayers = Number(c.dataset.players); sync() })
+    for (const c of [c4, c3, c2]) c.addEventListener('click', () => { this.setupPlayers = Number(c.dataset.players); sync() })
     this.levelSyncs.push(sync)
     for (const f of this.levelSyncs) f()
     const go = h('button', 'primary create', card, t('setup.go'))
     go.type = 'button'
-    go.addEventListener('click', () => this.hooks.onCreate(this.nameInput.value.trim() || t('lobby.defaultName'), this.setupPlayers,
-      this.setupPlayers === 4 ? this.setupLevel : undefined))
+    go.addEventListener('click', () => {
+      const n = this.setupPlayers
+      const leveled = n === 4 && this.setupTeams
+      this.hooks.onCreate(this.nameInput.value.trim() || t('lobby.defaultName'), n, leveled ? this.setupLevel : undefined,
+        { teams: n === 4 ? this.setupTeams : undefined, draw: n === 3 ? this.setupDraw : undefined })
+    })
     const back = h('button', 'secondary', card, t('setup.back'))
     back.type = 'button'
     back.addEventListener('click', () => this.lobby.classList.remove('setup-open'))
@@ -433,7 +456,9 @@ export class View {
     const me = lb.your_seat ?? 0
     for (const s of lb.seats) {
       const rel = relSeat(s.seat, me, lb.num_players)
-      const el = h('div', `rseat rel${rel} team-${teamOf(s.seat) === 0 ? 'a' : 'b'}`, grid)
+      const solo = lb.num_players === 3 || (lb.num_players === 4 && lb.teams === false)
+      const side = solo ? (s.seat === me ? 'a' : 'b') : teamOf(s.seat) === 0 ? 'a' : 'b'
+      const el = h('div', `rseat rel${rel} team-${side}`, grid)
       el.dataset.seat = String(s.seat)
       const mine = s.seat === lb.your_seat
       const free = !s.name && !s.bot
@@ -441,7 +466,7 @@ export class View {
       el.classList.toggle('free', free)
       el.classList.toggle('bot', s.bot)
       h('div', 'nm', el, s.name ?? (s.bot ? t('who.ai') : t('seat.empty')))
-      const team = lb.num_players === 4 ? t('seat.team', { x: teamOf(s.seat) === 0 ? 'A' : 'B' }) : `P${s.seat + 1}`
+      const team = lb.num_players === 4 && !solo ? t('seat.team', { x: teamOf(s.seat) === 0 ? 'A' : 'B' }) : `P${s.seat + 1}`
       const tags = [team, mine ? t('seat.you') : '', s.host ? t('seat.host') : '', s.away ? t('seat.away') : '', free ? t('seat.tap') : '']
       h('div', 'sub', el, tags.filter(Boolean).join(' · '))
       if (free) el.addEventListener('click', () => this.hooks.onSeat(s.seat))
@@ -453,7 +478,11 @@ export class View {
     }
     const empty = lb.seats.filter((s) => !s.name).length
     const lvl = LEVELS.find((l) => l.key === lb.level)
-    this.roomEls.level.textContent = lvl ? t('level.show', { x: lvl.label }) : ''
+    const soloTable = lb.num_players === 3 || (lb.num_players === 4 && lb.teams === false)
+    // takımsız masada (F-08) seviye yok: masanın kuralları gösterilir
+    this.roomEls.level.textContent = lvl ? t('level.show', { x: lvl.label })
+      : soloTable ? [t('setup.solo'), lb.num_players === 3 ? t(lb.draw === 1 ? 'setup.draw1' : 'setup.draw2') : ''].filter(Boolean).join(' · ')
+      : ''
     this.roomEls.start.style.display = lb.is_host ? '' : 'none'
     this.roomEls.start.disabled = false
     this.roomEls.status.textContent = lb.is_host
@@ -724,14 +753,24 @@ export class View {
     const target = m.match?.target ?? 101
     // solda benim takımım (özel masada B takımında da oturabilirim, F-02)
     const mine = myTeam(m)
-    const [us, them] = [sc[mine], sc[1 - mine]]
+    const us = sc[mine] ?? 0
+    let them = sc[1 - mine] ?? 0
+    let themLbl = oppLabel(m) === t('who.ai') ? t('hud.bot') : oppLabel(m)
+    if (freeForAll(m)) {
+      // takımsız (F-08): sağda en yüksek puanlı rakip
+      const rivals = Array.from({ length: m.players }, (_, p) => p).filter((p) => p !== m.me)
+      const top = rivals.reduce((a, b) => ((sc[b] ?? 0) > (sc[a] ?? 0) ? b : a))
+      them = sc[top] ?? 0
+      themLbl = seatLabel(m, top)
+    }
     this.hud.a.textContent = String(us)
     this.hud.b.textContent = String(them)
     this.hud.barA.style.width = `${Math.min(100, (us / target) * 100)}%`
     this.hud.barB.style.width = `${Math.min(100, (them / target) * 100)}%`
-    this.hud.lblB.textContent = oppLabel(m) === t('who.ai') ? t('hud.bot') : oppLabel(m)
-    this.hud.meta.textContent = t('hud.meta', { t: target, n: m.match?.round_no ?? 1 }) + (m.players === 2 ? ' · ' + t('hud.bazar', { n: m.boneyard }) : '')
-    this.hud.lblA.textContent = m.players === 2 ? t('hud.you') : t('hud.us')
+    this.hud.lblB.textContent = themLbl
+    // bazar 2 ve 3 kişide var (4 kişide hiç kalmaz)
+    this.hud.meta.textContent = t('hud.meta', { t: target, n: m.match?.round_no ?? 1 }) + (m.players !== 4 ? ' · ' + t('hud.bazar', { n: m.boneyard }) : '')
+    this.hud.lblA.textContent = m.players === 4 && m.teams ? t('hud.us') : t('hud.you')
     const st = this.netState
     this.banner.textContent = st === 'reconnecting' || st === 'connecting' ? t('net.connecting') : st === 'closed' && m.screen !== 'lobby' ? t('net.closed') : ''
     this.banner.classList.toggle('show', !!this.banner.textContent && m.screen !== 'lobby')
@@ -742,17 +781,17 @@ export class View {
     const g = this.g
     for (const rel of [1, 2, 3] as const) {
       const s = this.seats[rel]
-      const duo = m.players === 2
-      s.root.style.display = duo && rel !== 2 ? 'none' : ''           // 2 kişilikte yalnız karşı koltuk
-      if (duo && rel !== 2) continue
-      const p = duo ? 1 - m.me : (m.me + rel) % 4
+      const at = seatAt(rel, m.me, m.players)
+      s.root.style.display = at === null ? 'none' : ''           // 2 kişide yalnız karşı, 3 kişide yan koltuklar
+      if (at === null) continue
+      const p = at
       const pt = g.seats[rel]
       s.root.style.transform = `translate(${pt.x}px, ${pt.y}px)`
       const isBot = isBotSeat(m, p)
       s.av.firstElementChild!.textContent = `P${p + 1}`
       // renk: benim takımım hep A rengi
-      s.root.classList.toggle('team-a', teamOf(p) === myTeam(m))
-      s.root.classList.toggle('team-b', teamOf(p) !== myTeam(m))
+      s.root.classList.toggle('team-a', sideOf(m, p) === myTeam(m))
+      s.root.classList.toggle('team-b', sideOf(m, p) !== myTeam(m))
       const nm = seatLabel(m, p)
       s.name.textContent = nm
       const n = m.handSizes[p] ?? 0
@@ -846,10 +885,13 @@ export class View {
     const mine = myTeam(m)
     const won = ro.round_winner_team === mine
     const opp = oppLabel(m)
-    const oppName = opp === t('who.ai') ? t('over.oppAI') : opp === t('who.rival') ? t('over.oppRivals') : opp
+    const solo = freeForAll(m)
+    // takımsızda (F-08) kaybedince kazananın adı; takımlıda rakip tarafın adı
+    const nameOf = (side: number | null) => (solo && side !== null ? seatLabel(m, side)
+      : opp === t('who.ai') ? t('over.oppAI') : opp === t('who.rival') ? t('over.oppRivals') : opp)
     const title = ro.match_winner !== null
-      ? (ro.match_winner === mine ? t('over.matchWon') : t('over.matchLost', { x: oppName }))
-      : ro.round_winner_team === null ? t('over.draw') : won ? t('over.roundWon') : t('over.roundLost', { x: oppName })
+      ? (ro.match_winner === mine ? t('over.matchWon') : t('over.matchLost', { x: nameOf(ro.match_winner) }))
+      : ro.round_winner_team === null ? t('over.draw') : won ? t('over.roundWon') : t('over.roundLost', { x: nameOf(ro.round_winner_team) })
     // ayrıntı satırları arayüz dilinde (Ü1); eski sunucu alanları göndermezse sunucunun metni
     const [s1, s2] = ro.winner.split('\n')
     const l1 = ro.points === undefined ? s1
@@ -864,13 +906,17 @@ export class View {
     h('h2', '', card, title)
     h('p', 'muted', card, l1 ?? '')
     const bars = h('div', 'bars', card)
-    for (const [team, lbl] of [[mine, m.players === 2 ? t('hud.you') : t('hud.us')], [1 - mine, opp]] as const) {
+    // satırlar: önce benim tarafım; takımsızda oyuncu başına (oyun sırasıyla)
+    const rows: [number, string][] = solo
+      ? Array.from({ length: m.players }, (_, i) => (m.me + i) % m.players).map((p) => [p, p === m.me ? t('hud.you') : seatLabel(m, p)])
+      : [[mine, m.players === 2 ? t('hud.you') : t('hud.us')], [1 - mine, opp]]
+    for (const [team, lbl] of rows) {
       const row = h('div', `row t${team === mine ? 0 : 1}`, bars)
       h('span', 'lbl', row, lbl)
       const bar = h('div', 'bar', row)
       const fill = h('i', '', bar)
-      fill.style.setProperty('--w', `${Math.min(100, (sc[team] / tgt) * 100)}%`)
-      h('span', 'pts', row, String(sc[team]))
+      fill.style.setProperty('--w', `${Math.min(100, ((sc[team] ?? 0) / tgt) * 100)}%`)
+      h('span', 'pts', row, String(sc[team] ?? 0))
     }
     h('p', 'tiny', card, l2 ?? '')
     const btn = h('button', 'primary', card, ro.match_winner !== null ? t('over.newMatch') : t('over.next'))

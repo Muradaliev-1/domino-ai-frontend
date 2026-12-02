@@ -26,7 +26,7 @@ const view = new View(root, {
     setInviteUrl(null)
     update(initialModel())
   },
-  onCreate: (name, players, level) => conn.fresh(name, { kind: 'create', players, level }),
+  onCreate: (name, players, level, opts) => conn.fresh(name, { kind: 'create', players, level, ...opts }),
   onJoinCode: (name, code) => conn.fresh(name, { kind: 'code', code }),
   onSeat: (seat) => conn.send({ type: 'seat', seat }),
   onBot: (seat, on) => conn.send({ type: 'bot', seat, on }),

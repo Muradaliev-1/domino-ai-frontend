@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { computeGeometry, handSlots, relSeat } from '../src/geometry'
-import { applyLocal, initialModel, oppLabel, optionsFor, playLocal, reduce, seatLabel, visibleHand, type Model } from '../src/model'
+import { computeGeometry, handSlots, relSeat, seatAt } from '../src/geometry'
+import { applyLocal, freeForAll, initialModel, myTeam, oppLabel, optionsFor, playLocal, reduce, seatLabel, sideOf, visibleHand, type Model } from '../src/model'
 import type { GameStateMsg, MoveDict, Tile } from '../src/protocol'
 import { DICT, errText, setLang, t } from '../src/i18n'
 
@@ -239,5 +239,48 @@ describe('Ü1 dil altyapısı', () => {
     m = reduce(m, { type: 'game_started', message: 'Tur 1 başladı', players: { 0: 'Аня' } })
     expect(m.notice).toBe('Tur 1 başladı')                                  // eski sunucu: alan yoksa sunucu metni
     setLang('tr')
+  })
+})
+
+describe('F-08 takımsız 101', () => {
+  it('N-1 3 kişide koltuklar: sıradaki solda (1), sonraki sağda (3), üst boş; seatAt relSeat tersidir', () => {
+    for (const me of [0, 1, 2]) {
+      expect(relSeat(me, me, 3)).toBe(0)
+      expect(relSeat((me + 1) % 3, me, 3)).toBe(1)
+      expect(relSeat((me + 2) % 3, me, 3)).toBe(3)
+      expect(seatAt(2, me, 3)).toBeNull()
+      for (const rel of [1, 3] as const) expect(relSeat(seatAt(rel, me, 3)!, me, 3)).toBe(rel)
+    }
+    for (const me of [0, 1, 2, 3]) for (const rel of [1, 2, 3] as const) expect(relSeat(seatAt(rel, me, 4)!, me, 4)).toBe(rel)
+    expect(seatAt(2, 0, 2)).toBe(1)
+    expect(seatAt(1, 0, 2)).toBeNull()
+  })
+  it('N-2 takımsızda taraf = oyuncu, partner yok; birden çok yapay zekâ numarayla ayrılır', () => {
+    const s3 = state({ num_players: 3, teams: false, hand_sizes: [7, 7, 7], your_index: 1, bot_seats: [0, 2],
+      seat_names: { 1: 'Ali' }, match: { score: [10, 0, 30], pending: [0, 0, 0], unlocked: [true, false, true], round_no: 2, target: 101 } })
+    const m = reduce(initialModel(), s3)
+    expect(freeForAll(m)).toBe(true)
+    expect(myTeam(m)).toBe(1)
+    expect([0, 1, 2].map((p) => sideOf(m, p))).toEqual([0, 1, 2])
+    expect(seatLabel(m, 0)).toBe('Yapay zekâ 1')
+    expect(seatLabel(m, 2)).toBe('Yapay zekâ 3')
+    expect(oppLabel(m)).toBe('Yapay zekâ')
+    const m4 = reduce(initialModel(), state({ teams: false, bot_seats: [1], seat_names: { 0: 'A', 2: 'B', 3: 'C' } }))
+    expect(freeForAll(m4)).toBe(true)
+    expect(seatLabel(m4, 2)).toBe('B')
+    expect(sideOf(m4, 2)).toBe(2)
+    expect(oppLabel(m4)).toBe('Rakip')
+    // takımlı 4 kişi değişmedi: partner aynı taraf
+    const mt = reduce(initialModel(), state({ bot_seats: [1, 3], seat_names: { 0: 'A' } }))
+    expect(freeForAll(mt)).toBe(false)
+    expect(sideOf(mt, 2)).toBe(sideOf(mt, 0))
+    expect(seatLabel(mt, 2)).toBe('Partner')
+  })
+  it('N-3 lobi ve katılış masanın takım ayarını taşır', () => {
+    let m = reduce(initialModel(), { type: 'joined', room_id: 'X', slot: 0, message: '', waiting: true, num_players: 4, private: true, code: 'ABCDE', teams: false })
+    expect(m.teams).toBe(false)
+    m = reduce(m, { type: 'lobby', code: 'ABCDE', num_players: 3, your_seat: 0, is_host: true, seats: [], teams: false, draw: 1 })
+    expect(m.players).toBe(3)
+    expect(freeForAll(m)).toBe(true)
   })
 })

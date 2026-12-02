@@ -48,8 +48,10 @@ export interface Model {
   /** iyimser hamle: sunucu onaylayana kadar önceki durum (hata gelirse geri dönülür) */
   pending: { move: MoveDict; snapshot: Model } | null
   roomId: string | null
-  /** oyuncu sayısı: 4 (2 insan + 2 bot) ya da 2 (sen + bot, bazarlı) */
+  /** oyuncu sayısı: 4 (2 insan + 2 bot), 3 (takımsız, bazarlı) ya da 2 (sen + bot, bazarlı) */
   players: number
+  /** takımlı mı (F-08): 4 kişilik 2'ye 2'de true; 3 kişi ve takımsız 4 kişide her koltuk kendi tarafı */
+  teams: boolean
   /** bazardaki taş sayısı (yalnız 2 kişilik) */
   boneyard: number
   /** bildirimde art arda çekişleri toplamak için: kim, kaç taş, hangi hamleden sonra */
@@ -64,7 +66,7 @@ export function initialModel(): Model {
     screen: 'lobby', me: 0, names: {}, board: [], anchor: 0, hand: [], handSizes: [7, 7, 7, 7], current: -1,
     legal: [], ends: [-1, -1], match: null, roundOver: null, last: null, seq: 0, thinking: null,
     notice: null, noticeSeq: 0, away: [], pending: null, roomId: null,
-    players: 4, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, level: null, joinError: null,
+    players: 4, teams: true, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, level: null, joinError: null,
     mustDraw: false, drawBusy: false,
   }
 }
@@ -86,17 +88,21 @@ function seatNames(byseat: Record<string, string> | undefined, byslot: Record<st
 }
 
 export const isBotSeat = (m: Model, p: number) => m.bots.includes(p)
-export const myTeam = (m: Model) => teamOf(m.me)
-/** Bir oyuncunun ekrandaki adı */
+/** Takımsız masa mı (F-08): 3 kişi ya da 4 kişi herkes kendine */
+export const freeForAll = (m: Model) => m.players === 3 || (m.players === 4 && !m.teams)
+/** Oyuncunun tarafı: takımlıda takım (0/1), takımsızda (ve 2 kişide) oyuncunun kendisi. Skor ve tur kazananı bu indeksle. */
+export const sideOf = (m: Model, p: number): number => (m.players === 4 && m.teams ? teamOf(p) : p)
+export const myTeam = (m: Model) => sideOf(m, m.me)
+/** Bir oyuncunun ekrandaki adı. Takımsızda birden çok yapay zekâ olabilir: koltuk numarasıyla ayrılır. */
 export function seatLabel(m: Model, p: number): string {
-  if (isBotSeat(m, p)) return t('who.ai')
-  return m.names[p] || (teamOf(p) === myTeam(m) && m.players === 4 ? t('who.partner') : t('who.rival'))
+  if (isBotSeat(m, p)) return freeForAll(m) ? `${t('who.ai')} ${p + 1}` : t('who.ai')
+  return m.names[p] || (sideOf(m, p) === myTeam(m) && m.players === 4 ? t('who.partner') : t('who.rival'))
 }
-/** Rakip tarafın kısa adı: hepsi bot → 'Yapay zekâ'; 2 kişide rakibin adı; yoksa 'Rakip' */
+/** Rakip tarafın kısa adı: hepsi bot → 'Yapay zekâ'; tek rakipte onun adı; yoksa 'Rakip' */
 export function oppLabel(m: Model): string {
-  const opp = Array.from({ length: m.players }, (_, p) => p).filter((p) => teamOf(p) !== myTeam(m))
+  const opp = Array.from({ length: m.players }, (_, p) => p).filter((p) => sideOf(m, p) !== myTeam(m))
   if (opp.every((p) => isBotSeat(m, p))) return t('who.ai')
-  if (m.players === 2) return seatLabel(m, opp[0])
+  if (opp.length === 1) return seatLabel(m, opp[0])
   return t('who.rival')
 }
 
@@ -127,6 +133,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         roomId: msg.room_id,
         me: msg.seat ?? (msg.slot === 1 ? 2 : 0),
         players,
+        teams: msg.teams ?? true,
         privateRoom: !!msg.private,
         level: msg.level ?? null,
         joinError: null,
@@ -140,6 +147,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         ...m,
         lobby: msg,
         players: msg.num_players,
+        teams: msg.teams ?? true,
         me: msg.your_seat ?? m.me,
         privateRoom: true,
         screen: m.screen === 'game' ? m.screen : 'room',
@@ -161,6 +169,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         me: s.your_index,
         names,
         players: s.num_players ?? 4,
+        teams: s.teams ?? true,
         bots: s.bot_seats ?? defaultBots(s.num_players ?? 4),
         away: m.away.filter((p) => !(s.bot_seats ?? []).includes(p)),
         boneyard: s.boneyard_size ?? 0,
