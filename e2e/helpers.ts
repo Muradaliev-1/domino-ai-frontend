@@ -1,6 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 
-export interface Mv { tile: [number, number]; to_left: boolean; is_pass: boolean }
+export interface Mv { tile: [number, number]; to_left: boolean; is_pass: boolean; side?: string | null }
 export interface M {
   screen: string
   me: number
@@ -77,7 +77,7 @@ export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean>
   const opts = m.legal.filter((x) => !x.is_pass)
   const mv = opts[rnd(opts.length)]
   const id = tileId(mv.tile)
-  const side = mv.to_left ? 'L' : 'R'
+  const side = mv.side ?? (mv.to_left ? 'L' : 'R')                  // Telefon: U/D kolları da
   const tile = page.locator(`.tile.hand[data-id="${id}"]`)
   const box = (await tile.boundingBox())!
   const cx = box.x + box.width / 2

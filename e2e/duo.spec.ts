@@ -21,12 +21,14 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
   await expect(page.locator('.hud .meta')).toContainText('Bazar')
   let rounds = 0
   let draws = 0
-  for (let i = 0; i < 600 && rounds < 2; i++) {
+  // en az iki tur; o iki turda hiç çekiş olmadıysa (şansa bağlı) 5 tura kadar sürer
+  const more = () => rounds < 2 || (draws === 0 && rounds < 5)
+  for (let i = 0; i < 1500 && more(); i++) {
     const m = await model(page)
     if (m.roundOver) {
       rounds++
       expect(m.roundOver.hands).toHaveLength(2)
-      if (rounds < 2) {
+      if (more()) {
         await page.locator('.overlay.show button.primary').click()
         await expect.poll(async () => (await model(page)).roundOver).toBeNull()
       }
@@ -52,7 +54,7 @@ test('E-8 bota karşı 2 kişi: tek sekmede oyun başlar, yalnız karşı koltuk
       expect(r).toBeLessThanOrEqual(391)
     }
   }
-  expect(rounds).toBe(2)
+  expect(rounds).toBeGreaterThanOrEqual(2)
   expect(draws).toBeGreaterThan(0)
   expect(errors).toEqual([])
   test.info().annotations.push({ type: 'çekiş', description: String(draws) })

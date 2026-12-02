@@ -131,3 +131,64 @@ describe('ghostPlace / inferAnchor / fitUnit', () => {
     expect(halfExtent({ x: 0, y: 0, rot: 270 })).toEqual([0.5, 1])
   })
 })
+
+// ── Telefon (F-07) çatallı dizilim ──
+import { crossLayout } from '../src/layout'
+import { emptyTel, endOf, endsSum, openSides, placeTel, spinnerOpen, type TelState } from '../src/telefon'
+import type { Side } from '../src/protocol'
+
+function randomTel(seed: number, n: number): TelState {
+  let s = seed
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648)
+  const pool: Tile[] = []
+  for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) pool.push([a, b])
+  pool.sort(() => rnd() - 0.5)
+  // ilk taş çoğunlukla çift olsun ki çatal erken açılsın (kollar uzasın)
+  const firstDouble = pool.findIndex((t) => t[0] === t[1])
+  let st = placeTel(emptyTel(), pool.splice(rnd() < 0.6 ? firstDouble : 0, 1)[0], 'R').state
+  for (let k = 1; k < n; k++) {
+    const opts: Array<[number, Side]> = []
+    pool.forEach((t, i) => openSides(st).forEach((sd) => { const v = endOf(st, sd); if (t[0] === v || t[1] === v) opts.push([i, sd]) }))
+    if (!opts.length) break
+    const [i, sd] = opts[Math.floor(rnd() * opts.length)]
+    st = placeTel(st, pool.splice(i, 1)[0], sd).state
+  }
+  return st
+}
+
+describe('Telefon dizilimi (F-07)', () => {
+  it('T-1 uç toplamı sunucuyla aynı kurallar: açılış yalnız 5|5 ve 5|0, kol ucunda çift iki kez, boş kol 0', () => {
+    expect(endsSum(placeTel(emptyTel(), [5, 5], 'R').state)).toBe(10)
+    expect(endsSum(placeTel(emptyTel(), [0, 5], 'R').state)).toBe(5)
+    expect(endsSum(placeTel(emptyTel(), [2, 3], 'R').state)).toBe(0)
+    let st = placeTel(emptyTel(), [6, 6], 'R').state
+    st = placeTel(st, [3, 6], 'L').state
+    expect(endsSum(st)).toBe(15)
+    expect(spinnerOpen(st)).toBe(false)
+    st = placeTel(st, [6, 4], 'R').state
+    expect(spinnerOpen(st)).toBe(true)
+    expect(openSides(st)).toEqual(['L', 'R', 'U', 'D'])
+    expect(endOf(st, 'U')).toBe(6)
+    expect(endsSum(st)).toBe(7)
+    st = placeTel(st, [1, 6], 'U').state
+    expect(st.up).toEqual([[6, 1]])
+    expect(endsSum(st)).toBe(8)
+  })
+  it('T-2 rastgele 1200 masada (farklı alan boyları) taşlar çakışmaz, çatal merkezde dik', () => {
+    for (let seed = 1; seed <= 1200; seed++) {
+      const st = randomTel(seed, 6 + (seed % 22))
+      const X = [4, 7, 10][seed % 3], Y = [3, 5, 8][Math.floor(seed / 3) % 3]
+      const c = crossLayout(st.line, 0, st.spin, st.up, st.down, X, Y)
+      const all = [...c.line, ...c.up, ...c.down]
+      expect(all.length).toBe(st.line.length + st.up.length + st.down.length)
+      if (st.spin >= 0) expect(c.line[st.spin]).toEqual({ x: 0, y: 0, rot: 90 })
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+        if (overlaps(all[i], all[j])) throw new Error(`çakışma seed=${seed} ${i},${j}`)
+      }
+    }
+  })
+  it('T-3 çatal yokken 101 yılanı', () => {
+    const line: Tile[] = [[1, 2], [2, 3], [3, 4]]
+    expect(crossLayout(line, 1, -1, [], [], 7, 5).line).toEqual(snakeLayout(line, 1, 7))
+  })
+})

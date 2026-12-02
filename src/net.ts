@@ -17,7 +17,7 @@ const JOIN_KEY = 'domino.join'
 
 /** Nasıl girilecek: otomatik eşleşme (4: bekleme odası, 2: bota karşı), masa kurma ya da davet koduyla katılma (F-02) */
 /** Masa kurma seçenekleri (F-08): takımsız 4 kişi (teams false), 3 kişide çekiş (1 tek-tek, 2 cüt-cüt) */
-export interface TableOpts { teams?: boolean; draw?: number }
+export interface TableOpts { teams?: boolean; draw?: number; game?: 'telefon' | '101'; knockout?: boolean; dominant?: number }
 export type JoinSpec = { kind: 'auto'; players: number; level?: string } | ({ kind: 'create'; players: number; level?: string } & TableOpts) | { kind: 'code'; code: string }
 
 function storage(): Storage | null {
@@ -141,6 +141,11 @@ export class Connection {
       if (sp.level) q.set('level', sp.level)
       if (sp.teams === false) q.set('teams', '0')
       if (sp.draw === 1) q.set('draw', '1')
+      if (sp.game === 'telefon') {
+        q.set('game', 'telefon')
+        if (sp.knockout === false) q.set('knockout', '0')
+        if (sp.dominant) q.set('dominant', String(sp.dominant))
+      }
     }
     if (sp.kind === 'code') q.set('code', sp.code)
     const qs = q.toString()

@@ -2,11 +2,20 @@
 
 export type Tile = [number, number]
 
+/** Kol: L/R ana sıranın uçları; U/D Telefon'da çatalın yukarı/aşağı kolları (F-07) */
+export type Side = 'L' | 'R' | 'U' | 'D'
+
 export interface MoveDict {
   tile: Tile
   to_left: boolean
   is_pass: boolean
+  /** Telefon: hamlenin kolu (101'de yok, to_left'ten çıkar) */
+  side?: Side | null
+  /** Telefon: bu oynayışın yazdırdığı puan (yayında) */
+  points?: number
 }
+
+export const sideOfMove = (mv: MoveDict): Side => (mv.side ?? (mv.to_left ? 'L' : 'R'))
 
 /** Maç durumu. Takımlıda iki taraf; takımsızda (F-08) oyuncu başına bir değer. */
 export interface MatchPublic {
@@ -46,6 +55,13 @@ export interface GameStateMsg {
   teams?: boolean
   /** bazar çekişi: 1 tek-tek, 2 cüt-cüt */
   draw?: number
+  /** oyun türü (F-07): yoksa 101 */
+  game?: 'telefon' | '101'
+  /** Telefon: çatalın yukarı/aşağı kolları, çatalın ana sıradaki yeri (-1 yok), tur içinde yazılanlar */
+  arms?: { up: Tile[]; down: Tile[] }
+  spinner?: number
+  spinner_open?: boolean
+  round_points?: number[]
   /** şu an botun oynadığı koltuklar (asıl botlar + devralınan insan koltukları, F-02) */
   bot_seats?: number[]
 }
@@ -71,6 +87,10 @@ export interface LobbyMsg {
   /** F-08 masa ayarları */
   teams?: boolean
   draw?: number
+  /** F-07 Telefon ayarları */
+  game?: 'telefon' | '101'
+  knockout?: boolean
+  dominant?: number
 }
 
 export interface GameOverMsg {
@@ -88,6 +108,12 @@ export interface GameOverMsg {
   /** takımsızda false; taraf başına sayılan el toplamları (F-08) */
   teams?: boolean
   counted?: number[]
+  /** Telefon (F-07): tur içinde yazılanlar, genel skor, bu maçın genel skora katkısı (1/2), ek tur */
+  game?: 'telefon' | '101'
+  round_points?: number[]
+  series?: number[]
+  series_points?: number
+  extra_round?: boolean
   /** Ü1 dil bağımsız ayrıntı (eski sunucu göndermez) */
   round_no?: number
   points?: number
@@ -101,10 +127,13 @@ export interface MoveMsg {
   name?: string
   move: MoveDict
   board: Tile[]
+  /** Telefon */
+  arms?: { up: Tile[]; down: Tile[] }
+  spinner?: number
 }
 
 export type ServerMsg =
-  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null; level?: string | null; teams?: boolean; draw?: number }
+  | { type: 'joined'; room_id: string; slot: number; token?: string; resumed?: boolean; message: string; waiting: boolean; num_players?: number; seat?: number; private?: boolean; code?: string | null; level?: string | null; teams?: boolean; draw?: number; game?: 'telefon' | '101' }
   | LobbyMsg
   | { type: 'drew'; player: number; count: number; boneyard_size: number }
   | { type: 'room_full'; message: string }

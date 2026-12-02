@@ -3,7 +3,7 @@
 // bırakınca kayarak oturur, yanlış yerde ele geri kayar. Dokun: tek uç varsa oynar, iki uç varsa uç seçtirir.
 
 import { optionsFor } from './model'
-import type { MoveDict } from './protocol'
+import { sideOfMove, type MoveDict } from './protocol'
 import { lerp, nearestRot, type T } from './tiles'
 import type { Target, View } from './view'
 
@@ -31,7 +31,7 @@ export function installInput(view: View, play: (mv: MoveDict) => void) {
   const ghostAt = (e: PointerEvent) => (e.target as HTMLElement).closest<HTMLElement>('.ghost')
 
   // hâlâ oynanabilir mi (aynalı sağ dahil, D-18; bkz. optionsFor)
-  const legalStill = (mv: MoveDict) => optionsFor(view.model, mv.tile).some((x) => x.to_left === mv.to_left)
+  const legalStill = (mv: MoveDict) => optionsFor(view.model, mv.tile).some((x) => sideOfMove(x) === sideOfMove(mv))
 
   function commit(mv: MoveDict) {
     if (!legalStill(mv)) return false

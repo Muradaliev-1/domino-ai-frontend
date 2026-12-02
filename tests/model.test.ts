@@ -284,3 +284,45 @@ describe('F-08 takımsız 101', () => {
     expect(freeForAll(m)).toBe(true)
   })
 })
+
+describe('F-07 Telefon modeli', () => {
+  const tel = (over: Partial<GameStateMsg> = {}) => state({
+    game: 'telefon', board: [[3, 6], [6, 6], [6, 4]], arms: { up: [], down: [] }, spinner: 1, spinner_open: true,
+    your_hand: [[6, 1], [3, 3], [6, 6], [0, 2]], left_val: 3, right_val: 4,
+    legal_moves: [{ tile: [1, 6], side: 'U', to_left: false, is_pass: false }, { tile: [1, 6], side: 'D', to_left: false, is_pass: false },
+      { tile: [3, 3], side: 'L', to_left: true, is_pass: false }],
+    ...over,
+  })
+  it('TM-1 durum: kollar ve çatal; eldeki tahta taşları gösterilmez; her kol ayrı seçenek (aynalı sağ yok)', () => {
+    const m = reduce(initialModel(), tel({ arms: { up: [[6, 2]], down: [] }, your_hand: [[6, 1], [3, 3], [2, 6]] }))
+    expect(m.game).toBe('telefon')
+    expect(m.spinner).toBe(1)
+    expect(m.anchor).toBe(1)
+    expect(visibleHand(m).map((x) => x.join())).toEqual(['6,1', '3,3'])
+    expect(optionsFor(m, [6, 1]).map((x) => x.side)).toEqual(['U', 'D'])
+    expect(optionsFor(m, [3, 3]).map((x) => x.side)).toEqual(['L'])
+  })
+  it('TM-2 iyimser U hamlesi kola eklenir, ana sıra değişmez; sunucu reddederse geri döner', () => {
+    let m = reduce(initialModel(), tel())
+    m = playLocal(m, { tile: [1, 6], side: 'U', to_left: false, is_pass: false })
+    expect(m.arms.up).toEqual([[6, 1]])
+    expect(m.board).toEqual([[3, 6], [6, 6], [6, 4]])
+    expect(visibleHand(m).some((x) => x.join() === '6,1')).toBe(false)
+    m = reduce(m, { type: 'error', message: 'x', reason: 'illegal' })
+    expect(m.arms.up).toEqual([])
+    // sola eklenen taş çatalın yerini kaydırır
+    let m2 = reduce(initialModel(), tel())
+    m2 = playLocal(m2, { tile: [3, 3], side: 'L', to_left: true, is_pass: false })
+    expect(m2.spinner).toBe(2)
+    expect(m2.anchor).toBe(2)
+  })
+  it('TM-3 puan yazan oynayış bildirilir; yeni tur kolları temizler', () => {
+    let m = reduce(initialModel(), tel({ your_index: 0, current_player: 1, is_your_turn: false, legal_moves: [] }))
+    m = reduce(m, { type: 'agent_move', player: 1, move: { tile: [4, 5], side: 'R', to_left: false, is_pass: false, points: 15 },
+      board: [[3, 6], [6, 6], [6, 4], [4, 5]], arms: { up: [], down: [] }, spinner: 1 })
+    expect(m.notice).toBe('Yapay zekâ +15 yazdı')
+    m = reduce(m, { type: 'game_started', message: '', players: {}, round_no: 2, starter: 0 })
+    expect(m.arms).toEqual({ up: [], down: [] })
+    expect(m.spinner).toBe(-1)
+  })
+})

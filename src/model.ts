@@ -3,7 +3,8 @@
 import { inferAnchor } from './layout'
 import type { GameOverMsg, GameStateMsg, LobbyMsg, MatchPublic, MoveDict, ServerMsg, Tile } from './protocol'
 import { errText, t } from './i18n'
-import { defaultBots, teamOf, tileId } from './protocol'
+import { defaultBots, sideOfMove, teamOf, tileId } from './protocol'
+import { placeTel } from './telefon'
 
 /** room: özel masa lobisi (F-02), koltuklar ve davet kodu */
 export type Screen = 'lobby' | 'waiting' | 'room' | 'game'
@@ -52,6 +53,11 @@ export interface Model {
   players: number
   /** takımlı mı (F-08): 4 kişilik 2'ye 2'de true; 3 kişi ve takımsız 4 kişide her koltuk kendi tarafı */
   teams: boolean
+  /** oyun türü (F-07) */
+  game: '101' | 'telefon'
+  /** Telefon: çatalın yukarı/aşağı kolları ve ana sıradaki yeri (-1 yok) */
+  arms: { up: Tile[]; down: Tile[] }
+  spinner: number
   /** bazardaki taş sayısı (yalnız 2 kişilik) */
   boneyard: number
   /** bildirimde art arda çekişleri toplamak için: kim, kaç taş, hangi hamleden sonra */
@@ -66,7 +72,7 @@ export function initialModel(): Model {
     screen: 'lobby', me: 0, names: {}, board: [], anchor: 0, hand: [], handSizes: [7, 7, 7, 7], current: -1,
     legal: [], ends: [-1, -1], match: null, roundOver: null, last: null, seq: 0, thinking: null,
     notice: null, noticeSeq: 0, away: [], pending: null, roomId: null,
-    players: 4, teams: true, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, level: null, joinError: null,
+    players: 4, teams: true, game: '101', arms: { up: [], down: [] }, spinner: -1, boneyard: 0, bots: defaultBots(4), lobby: null, privateRoom: false, level: null, joinError: null,
     mustDraw: false, drawBusy: false,
   }
 }
@@ -74,6 +80,8 @@ export function initialModel(): Model {
 const sameTile = (a: Tile, b: Tile) => tileId(a) === tileId(b)
 
 function withBoard(m: Model, board: Tile[]): Model {
+  // Telefon: çatal varsa dizilimin merkezi çatal
+  if (m.game === 'telefon' && m.spinner >= 0) return { ...m, board, anchor: m.spinner }
   if (board.length <= 1) return { ...m, board, anchor: 0 }
   const a = inferAnchor(m.board, m.anchor, board)
   return { ...m, board, anchor: a ?? Math.floor(board.length / 2) }
@@ -156,14 +164,16 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       return noted(m, t('toast.full'))
     case 'game_started': {
       const names = seatNames(msg.seat_names, msg.players)
-      const next = { ...m, screen: 'game' as const, names, board: [], anchor: 0, roundOver: null, last: null, thinking: null, pending: null }
+      const next = { ...m, screen: 'game' as const, names, board: [], anchor: 0, arms: { up: [], down: [] }, spinner: -1, roundOver: null, last: null, thinking: null, pending: null }
       return noted(next, msg.round_no !== undefined && msg.starter !== undefined
         ? t('toast.round', { n: msg.round_no, x: seatLabel(next, msg.starter) }) : msg.message)
     }
     case 'game_state': {
       const s: GameStateMsg = msg
       const names = seatNames(s.seat_names, s.players)
-      const base = withBoard({ ...m, screen: 'game' }, s.board)
+      const tel = s.game === 'telefon'
+      const base = withBoard({ ...m, screen: 'game', game: tel ? 'telefon' : '101', arms: s.arms ?? { up: [], down: [] },
+        spinner: tel ? s.spinner ?? -1 : -1 }, s.board)
       return {
         ...base,
         me: s.your_index,
@@ -193,8 +203,8 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       const sizes = [...m.handSizes]
       if (!msg.move.is_pass) sizes[msg.player] = Math.max(0, sizes[msg.player] - 1)
       const mine = msg.player === m.me && m.pending !== null
-      const base = withBoard(m, msg.board)
-      return {
+      const base = withBoard({ ...m, arms: msg.arms ?? m.arms, spinner: msg.spinner ?? m.spinner }, msg.board)
+      const next: Model = {
         ...base,
         handSizes: mine ? m.handSizes : sizes,
         thinking: null,
@@ -204,6 +214,9 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         seq,
         pending: mine ? null : m.pending,
       }
+      // Telefon: puan yazan oynayış bildirilir
+      if (msg.move.points) return noted(next, t('toast.points', { x: msg.player === m.me ? t('hud.you') : seatLabel(m, msg.player), n: msg.move.points }))
+      return next
     }
     case 'drew': {
       // zorunlu çekiş (R-21): kim kaç taş çekti public, taşlar gizli (R-28). Kendi elim durum mesajıyla gelir.
@@ -248,7 +261,11 @@ export function playLocal(m: Model, mv: MoveDict): Model {
   const seq = m.seq + 1
   const sizes = [...m.handSizes]
   if (!mv.is_pass) sizes[m.me] = Math.max(0, sizes[m.me] - 1)
-  const base = withBoard(m, applyLocal(m.board, mv))
+  let base: Model
+  if (m.game === 'telefon' && !mv.is_pass) {
+    const { state } = placeTel({ line: m.board, up: m.arms.up, down: m.arms.down, spin: m.spinner }, mv.tile, m.board.length ? sideOfMove(mv) : 'R')
+    base = withBoard({ ...m, arms: { up: state.up, down: state.down }, spinner: state.spin }, state.line)
+  } else base = withBoard(m, applyLocal(m.board, mv))
   return {
     ...base,
     hand: mv.is_pass ? m.hand : m.hand.filter((t) => !sameTile(t, mv.tile)),
@@ -263,7 +280,7 @@ export function playLocal(m: Model, mv: MoveDict): Model {
 
 /** Ekranda gösterilecek el: tahtaya geçmiş taşlar düşülür (hamle mesajı durumdan önce gelir). */
 export function visibleHand(m: Model): Tile[] {
-  const onBoard = new Set(m.board.map(tileId))
+  const onBoard = new Set([...m.board, ...m.arms.up, ...m.arms.down].map(tileId))
   return m.hand.filter((t) => !onBoard.has(tileId(t)))
 }
 
@@ -274,6 +291,7 @@ export function visibleHand(m: Model): Tile[] {
  */
 export function optionsFor(m: Model, t: Tile): MoveDict[] {
   const opts = m.legal.filter((mv) => !mv.is_pass && sameTile(mv.tile, t))
+  if (m.game === 'telefon') return opts               // Telefon: her kol ayrı hamle (sunucu hepsini verir)
   const [lv, rv] = m.ends
   if (m.board.length > 0 && lv === rv && opts.length === 1 && opts[0].to_left)
     opts.push({ ...opts[0], to_left: false })

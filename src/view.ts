@@ -2,9 +2,11 @@
 // konum farkından üretilir. Arka plandaki sekmede ya da gecikmiş çizimde animasyonsuz, doğrudan son durum.
 
 import { computeGeometry, handSlots, relSeat, seatAt, type Geometry, type Pt } from './geometry'
-import { ghostPlace, snakeLayout, type Place } from './layout'
+import { crossLayout, ghostPlace, OVERFLOW, snakeLayout, type Place } from './layout'
 import { freeForAll, isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, sideOf, visibleHand, type Model } from './model'
-import { isDouble, teamOf, tileId, type MoveDict, type Tile } from './protocol'
+import { isDouble, sideOfMove, teamOf, tileId, type MoveDict, type Tile } from './protocol'
+import { placeTel } from './telefon'
+import type { TableOpts } from './net'
 import { makeTile, nearestRot, TileSprite, type T } from './tiles'
 import { lang, LANGS, setLang, t, type Key } from './i18n'
 
@@ -19,7 +21,7 @@ export interface ViewHooks {
   onJoin: (name: string, players?: number, level?: string) => void
   onLeave: () => void
   /** özel masa (F-02): kur, koda katıl, koltuğa otur, boş koltuğu bota ver/aç, başlat */
-  onCreate: (name: string, players: number, level?: string, opts?: { teams?: boolean; draw?: number }) => void
+  onCreate: (name: string, players: number, level?: string, opts?: TableOpts) => void
   onJoinCode: (name: string, code: string) => void
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
@@ -96,6 +98,9 @@ export class View {
   private setupPlayers = 4
   private setupTeams = true      // 4 kişide takımlı / takımsız (F-08)
   private setupDraw = 2          // 3 kişide bazar çekişi: 1 tek-tek, 2 cüt-cüt
+  private setupGame: '101' | 'telefon' = '101'   // F-07
+  private setupKnock = true      // Telefon: 35 nokaut
+  private setupDominant = 225    // Telefon: dominant eşiği
   private setupLevel = loadLevel()
   /** seviye iki yerde seçilir (ana kart, masa kur); seçilince ikisi de yenilenir */
   private levelSyncs: (() => void)[] = []
@@ -335,8 +340,10 @@ export class View {
       return b
     }
     const game = group(t('setup.game'))
-    chip(game, '101', true)
-    chip(game, t('setup.telefon'), false, true)
+    const g101 = chip(game, '101', true)
+    const gTel = chip(game, t('setup.telefon'), false)
+    g101.addEventListener('click', () => { this.setupGame = '101'; sync() })
+    gTel.addEventListener('click', () => { this.setupGame = 'telefon'; sync() })
     const cnt = group(t('setup.players'))
     const c4 = chip(cnt, t('setup.p4'), true)
     const c3 = chip(cnt, t('setup.p3'), false)
@@ -355,6 +362,19 @@ export class View {
     const d2 = chip(dr, t('setup.draw2'), true)
     d1.addEventListener('click', () => { this.setupDraw = 1; sync() })
     d2.addEventListener('click', () => { this.setupDraw = 2; sync() })
+    // Telefon ayarları (F-07): 35 nokaut, dominant eşiği; yalnız Telefon seçiliyken görünür
+    const ko = group(t('setup.knockout'))
+    const koOn = chip(ko, t('setup.on'), true)
+    const koOff = chip(ko, t('setup.off'), false)
+    koOn.addEventListener('click', () => { this.setupKnock = true; sync() })
+    koOff.addEventListener('click', () => { this.setupKnock = false; sync() })
+    const dm = group(t('setup.dominant'))
+    const dmChips = [205, 225, 235, 265].map((v) => {
+      const c = chip(dm, String(v), v === this.setupDominant)
+      c.addEventListener('click', () => { this.setupDominant = v; sync() })
+      return c
+    })
+    const telOnly = [ko, ko.previousElementSibling as HTMLElement, dm, dm.previousElementSibling as HTMLElement]
     // A-12: 2 kişide yapay zekâ tek (eğitilmiş ağ ve arama 4 kişilik oyunla eğitildi/ölçüldü)
     const lv = group(t('level.label'))
     const lvChips = LEVELS.map((l) => {
@@ -368,8 +388,17 @@ export class View {
     const note = h('p', 'tiny', card)
     const sync = () => {
       const n = this.setupPlayers
-      // seviye (A-12) yalnız 4 kişilik takımlı masada: ajanlar o oyunla eğitildi/ölçüldü
-      const leveled = n === 4 && this.setupTeams
+      const tel = this.setupGame === 'telefon'
+      // seviye (A-12) yalnız 4 kişilik takımlı 101 masasında: ajanlar o oyunla eğitildi/ölçüldü
+      const leveled = n === 4 && this.setupTeams && !tel
+      // bazar çekişi ayarı: 101'de 3 kişide, Telefon'da 2 ve 3 kişide (4 kişide bazar yok)
+      const drawable = tel ? n !== 4 : n === 3
+      g101.classList.toggle('on', !tel)
+      gTel.classList.toggle('on', tel)
+      for (const e of telOnly) e.style.display = tel ? '' : 'none'
+      koOn.classList.toggle('on', this.setupKnock)
+      koOff.classList.toggle('on', !this.setupKnock)
+      dmChips.forEach((c) => c.classList.toggle('on', Number(c.textContent) === this.setupDominant))
       c4.classList.toggle('on', n === 4)
       c3.classList.toggle('on', n === 3)
       c2.classList.toggle('on', n === 2)
@@ -377,18 +406,19 @@ export class View {
       tSolo.classList.toggle('on', n === 3 || (n === 4 && !this.setupTeams))
       tTeam.disabled = n !== 4
       tSolo.disabled = n !== 4
-      d1.classList.toggle('on', n === 3 && this.setupDraw === 1)
-      d2.classList.toggle('on', n === 3 && this.setupDraw === 2)
-      d1.disabled = n !== 3
-      d2.disabled = n !== 3
+      d1.classList.toggle('on', drawable && this.setupDraw === 1)
+      d2.classList.toggle('on', drawable && this.setupDraw === 2)
+      d1.disabled = !drawable
+      d2.disabled = !drawable
       for (const c of lvChips) {
         c.classList.toggle('on', leveled && c.dataset.level === this.setupLevel)
         c.disabled = !leveled
       }
       lvNote.textContent = leveled
         ? LEVELS.find((l) => l.key === this.setupLevel)?.note ?? ''
-        : n === 2 ? t('setup.lv2') : t('setup.lvSolo')
-      note.textContent = n === 2 ? t('setup.note2') : n === 3 ? t('setup.note3') : this.setupTeams ? t('setup.note4') : t('setup.noteSolo')
+        : tel ? t('setup.lvTel') : n === 2 ? t('setup.lv2') : t('setup.lvSolo')
+      note.textContent = tel ? t('setup.noteTel')
+        : n === 2 ? t('setup.note2') : n === 3 ? t('setup.note3') : this.setupTeams ? t('setup.note4') : t('setup.noteSolo')
     }
     for (const c of [c4, c3, c2]) c.addEventListener('click', () => { this.setupPlayers = Number(c.dataset.players); sync() })
     this.levelSyncs.push(sync)
@@ -397,9 +427,12 @@ export class View {
     go.type = 'button'
     go.addEventListener('click', () => {
       const n = this.setupPlayers
-      const leveled = n === 4 && this.setupTeams
+      const tel = this.setupGame === 'telefon'
+      const leveled = n === 4 && this.setupTeams && !tel
+      const drawable = tel ? n !== 4 : n === 3
       this.hooks.onCreate(this.nameInput.value.trim() || t('lobby.defaultName'), n, leveled ? this.setupLevel : undefined,
-        { teams: n === 4 ? this.setupTeams : undefined, draw: n === 3 ? this.setupDraw : undefined })
+        { teams: n === 4 ? this.setupTeams : undefined, draw: drawable ? this.setupDraw : undefined,
+          ...(tel ? { game: 'telefon' as const, knockout: this.setupKnock, dominant: this.setupDominant } : {}) })
     })
     const back = h('button', 'secondary', card, t('setup.back'))
     back.type = 'button'
@@ -479,9 +512,14 @@ export class View {
     const empty = lb.seats.filter((s) => !s.name).length
     const lvl = LEVELS.find((l) => l.key === lb.level)
     const soloTable = lb.num_players === 3 || (lb.num_players === 4 && lb.teams === false)
-    // takımsız masada (F-08) seviye yok: masanın kuralları gösterilir
-    this.roomEls.level.textContent = lvl ? t('level.show', { x: lvl.label })
-      : soloTable ? [t('setup.solo'), lb.num_players === 3 ? t(lb.draw === 1 ? 'setup.draw1' : 'setup.draw2') : ''].filter(Boolean).join(' · ')
+    // takımsız masada (F-08) ve Telefon'da (F-07) seviye yok: masanın kuralları gösterilir
+    const drawTxt = t(lb.draw === 1 ? 'setup.draw1' : 'setup.draw2')
+    this.roomEls.level.textContent = lb.game === 'telefon'
+      ? [t('setup.telefon'), soloTable ? t('setup.solo') : '', lb.num_players < 4 ? drawTxt : '',
+        `${t('setup.knockout')}: ${lb.knockout === false ? t('setup.off') : t('setup.on')}`, `${t('setup.dominant')} ${lb.dominant ?? 225}`]
+        .filter(Boolean).join(' · ')
+      : lvl ? t('level.show', { x: lvl.label })
+      : soloTable ? [t('setup.solo'), lb.num_players === 3 ? drawTxt : ''].filter(Boolean).join(' · ')
       : ''
     this.roomEls.start.style.display = lb.is_host ? '' : 'none'
     this.roomEls.start.disabled = false
@@ -583,9 +621,29 @@ export class View {
   }
 
   /** Elimdeki taşın oynanabileceği hedefler (ekran konumu). */
+  /** Telefon çatallı dizilim: ana sıra + kollar (u biriminde). Y: kolların dikey sınırı. */
+  telPlaces(line: Tile[], spin: number, up: Tile[], down: Tile[]) {
+    const g = this.g
+    const Y = Math.max(2.5, (g.vertical ? g.board.w : g.board.h) / (2 * g.u) - OVERFLOW)
+    return crossLayout(line, this.model.anchor, spin, up, down, g.X, Y)
+  }
+
   targetsFor(tile: Tile): Target[] {
     const m = this.model
     const [lv, rv] = m.ends
+    if (m.game === 'telefon') {
+      return optionsFor(m, tile).map((mv) => {
+        const side = m.board.length ? sideOfMove(mv) : 'R'
+        const r = placeTel({ line: m.board, up: m.arms.up, down: m.arms.down, spin: m.spinner }, tile, side)
+        const st = r.state
+        const c = this.telPlaces(st.line, st.spin, st.up, st.down)
+        const p = (r.arm === 'line' ? c.line : r.arm === 'up' ? c.up : c.down)[r.index]
+        const o = (r.arm === 'line' ? st.line : r.arm === 'up' ? st.up : st.down)[r.index]
+        const t = this.boardT(p)
+        if (o[0] !== Math.min(o[0], o[1])) t.rot += 180
+        return { move: mv, t }
+      })
+    }
     return optionsFor(m, tile).map((mv) => {
       const p = ghostPlace(m.board, m.anchor, this.g.X, tile, mv.to_left, lv, rv)
       // ghostPlace'in yönlendirdiği taş (a, b); öğe (küçük, büyük) kurulduğu için ters ise +180
@@ -625,8 +683,11 @@ export class View {
     const g = this.g
     const want = new Map<string, { tile: Tile; t: T; z: number; cls: string; from?: T; delay?: number; dur?: number }>()
 
-    // masa
-    const places = snakeLayout(m.board, m.anchor, g.X)
+    // masa (Telefon: çatallı dizilim, kollar ana sıranın ardından)
+    const tel = m.game === 'telefon'
+    const cross = tel ? this.telPlaces(m.board, m.spinner, m.arms.up, m.arms.down) : null
+    const places = cross ? [...cross.line, ...cross.up, ...cross.down] : snakeLayout(m.board, m.anchor, g.X)
+    const boardTiles = tel ? [...m.board, ...m.arms.up, ...m.arms.down] : m.board
     let fit = 1
     if (places.length) {
       // nadiren (dengesiz uzun kol) alana sığmazsa yalnız o zaman küçült
@@ -642,7 +703,7 @@ export class View {
       fit = Math.min(1, g.board.w / needW, g.board.h / needH)
     }
     const last = m.last
-    m.board.forEach((t, i) => {
+    boardTiles.forEach((t, i) => {
       const id = tileId(t)
       const p = places[i]
       const bt = this.boardT(p)
@@ -827,7 +888,7 @@ export class View {
     this.targetsFor(t).forEach((tg, i) => {
       const el = h('div', `ghost${this.hotTarget === i ? ' hot' : ''}`, this.endsLayer)
       el.dataset.i = String(i)
-      el.dataset.side = tg.move.to_left ? 'L' : 'R'
+      el.dataset.side = sideOfMove(tg.move)
       const u = this.g.u
       el.style.transform = `translate(${tg.t.x - u}px, ${tg.t.y - u / 2}px) rotate(${tg.t.rot}deg)`
     })
@@ -894,15 +955,21 @@ export class View {
       : ro.round_winner_team === null ? t('over.draw') : won ? t('over.roundWon') : t('over.roundLost', { x: nameOf(ro.round_winner_team) })
     // ayrıntı satırları arayüz dilinde (Ü1); eski sunucu alanları göndermezse sunucunun metni
     const [s1, s2] = ro.winner.split('\n')
+    const rn = ro.round_no ?? ro.match.round_no
+    const telOver = ro.game === 'telefon'
     const l1 = ro.points === undefined ? s1
-      : ro.round_winner_team === null ? t('over.l1tie', { n: ro.round_no ?? ro.match.round_no, p: ro.pot_add ?? 0 })
-      : t('over.l1', { n: ro.round_no ?? ro.match.round_no, p: ro.points }) + (ro.waiting13 ? t('over.wait13', { p: ro.waiting13 }) : '')
-    const l2 = ro.points === undefined ? s2 : ro.match_winner !== null ? '' : t('over.target', { t: ro.match.target })
+      : ro.round_winner_team === null ? t('over.l1tie', { n: rn, p: ro.pot_add ?? 0 })
+      : telOver ? t('over.l1tel', { n: rn, p: ro.points, q: (ro.round_points ?? [])[ro.round_winner_team] ?? 0 })
+      : t('over.l1', { n: rn, p: ro.points }) + (ro.waiting13 ? t('over.wait13', { p: ro.waiting13 }) : '')
+    // Telefon: genel skor (maç başına 1, dominantta 2) ve ek tur
+    const l2 = ro.points === undefined ? s2
+      : telOver ? t('over.series', { s: (ro.series ?? []).join('-') }) + (ro.extra_round && ro.match_winner === null ? t('over.extra') : '')
+      : ro.match_winner !== null ? '' : t('over.target', { t: ro.match.target })
     const sc = ro.match.score
     const tgt = ro.match.target
     this.overlay.innerHTML = ''
     const card = h('div', `card result ${ro.round_winner_team === null ? 'tie' : won ? 'win' : 'lose'}`, this.overlay)
-    h('div', 'badge', card, ro.reason === 'out' ? t('over.out') : t('over.closed'))
+    h('div', 'badge', card, ro.reason === 'knockout' ? t('over.knock') : ro.reason === 'out' ? t('over.out') : t('over.closed'))
     h('h2', '', card, title)
     h('p', 'muted', card, l1 ?? '')
     const bars = h('div', 'bars', card)

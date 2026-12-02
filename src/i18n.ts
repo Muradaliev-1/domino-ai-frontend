@@ -63,7 +63,13 @@ const D = {
 
   // masa kur
   'setup.game': { tr: 'Oyun', az: 'Oyun', ru: 'Игра' },
-  'setup.telefon': { tr: 'Telefon · yakında', az: 'Telefon · tezliklə', ru: 'Телефон · скоро' },
+  'setup.telefon': { tr: 'Telefon', az: 'Telefon', ru: 'Телефон' },
+  'setup.knockout': { tr: '35 nokaut', az: '35 nokaut', ru: 'Нокаут 35' },
+  'setup.on': { tr: 'Açık', az: 'Açıq', ru: 'Вкл.' },
+  'setup.off': { tr: 'Kapalı', az: 'Bağlı', ru: 'Выкл.' },
+  'setup.dominant': { tr: 'Dominant eşiği', az: 'Dominant həddi', ru: 'Порог доминирования' },
+  'setup.lvTel': { tr: "Telefon'da yapay zekâ seviyesi şimdilik tek.", az: 'Telefonda süni intellekt səviyyəsi hələlik birdir.', ru: 'В «Телефоне» пока один уровень ИИ.' },
+  'setup.noteTel': { tr: "365 puan. Her oynayışta uçların toplamı 5'in katıysa yazılır; ilk çiftin iki yanı kapanınca 4 yöne açılır. Kaybeden eşiğin altında kalırsa genel skora 2 yazılır.", az: '365 xal. Hər gedişdə ucların cəmi 5-ə bölünürsə yazılır; ilk cütün iki tərəfi bağlananda 4 tərəfə açılır. Uduzan həddən aşağı qalarsa ümumi hesaba 2 yazılır.', ru: '365 очков. После каждого хода сумма концов, кратная 5, записывается; первый дубль после закрытия двух сторон открывается на 4 стороны. Если проигравший ниже порога, в общий счёт идёт 2.' },
   'setup.players': { tr: 'Oyuncu', az: 'Oyunçu', ru: 'Игроки' },
   'setup.p4': { tr: "4 kişi · 2'ye 2", az: '4 nəfər · 2-yə 2', ru: '4 игрока · 2 на 2' },
   'setup.p3': { tr: '3 kişi', az: '3 nəfər', ru: '3 игрока' },
@@ -136,6 +142,10 @@ const D = {
   'over.roundWon': { tr: 'Turu kazandınız', az: 'Raundu qazandınız', ru: 'Раунд ваш' },
   'over.roundLost': { tr: 'Turu {x} aldı', az: 'Raundu {x} aldı', ru: 'Раунд взял: {x}' },
   'over.out': { tr: 'Bitirdi', az: 'Bitirdi', ru: 'Вышел' },
+  'over.knock': { tr: '35 · nokaut', az: '35 · nokaut', ru: '35 · нокаут' },
+  'over.series': { tr: 'Genel skor {s}', az: 'Ümumi hesab {s}', ru: 'Общий счёт {s}' },
+  'over.extra': { tr: ' · ek tur', az: ' · əlavə raund', ru: ' · доп. раунд' },
+  'over.l1tel': { tr: 'Tur {n} · tur sonu {p}, oynayışlarla {q}', az: 'Raund {n} · raund sonu {p}, gedişlərlə {q}', ru: 'Раунд {n} · в конце {p}, за ходы {q}' },
   'over.closed': { tr: 'Kapandı', az: 'Bağlandı', ru: 'Рыба' },
   'over.newMatch': { tr: 'Yeni maç', az: 'Yeni matç', ru: 'Новый матч' },
   'over.next': { tr: 'Sonraki tur', az: 'Növbəti raund', ru: 'Следующий раунд' },
@@ -155,6 +165,7 @@ const D = {
   'toast.left': { tr: '{x} bağlantısı koptu, bekleniyor...', az: '{x}: bağlantı kəsildi, gözlənilir...', ru: '{x}: связь потеряна, ждём...' },
   'toast.botTook': { tr: '{x} yerine yapay zekâ oynuyor.', az: '{x} əvəzinə süni intellekt oynayır.', ru: 'Вместо {x} играет ИИ.' },
   'toast.back': { tr: '{x} geri döndü.', az: '{x} geri qayıtdı.', ru: '{x} снова в игре.' },
+  'toast.points': { tr: '{x} +{n} yazdı', az: '{x} +{n} yazdı', ru: '{x}: +{n}' },
 
   // sunucu hataları (sunucu `reason` kodu gönderir; bilinmeyen kodda sunucunun metni)
   'err.no_room': { tr: 'Bu kodla masa bulunamadı.', az: 'Bu kodla masa tapılmadı.', ru: 'Стол с таким кодом не найден.' },

@@ -22,7 +22,9 @@ export function halfExtent(p: Place): [number, number] {
   return vertical ? [0.5, 1] : [1, 0.5]
 }
 
-function chain(tiles: Tile[], side: 1 | -1, startX: number, X: number, g: number): Place[] {
+/** inner: içe dönen satırların ulaşabileceği sınır (side yönünde ölçülür); varsayılan -X (karşı kenara kadar). */
+function chain(tiles: Tile[], side: 1 | -1, startX: number, X: number, g: number, inner = -X): Place[] {
+  const strict = inner > -X // Telefon kolu: içe dönen satır iç sınırı kesin geçmez (101'de false, davranış aynı)
   const out: Place[] = []
   let h: number = side // yatay gidiş yönü
   const v: number = side // satır değiştirme yönü (sağ zincir aşağı, sol zincir yukarı)
@@ -54,14 +56,18 @@ function chain(tiles: Tile[], side: 1 | -1, startX: number, X: number, g: number
     const L = d ? 1 : 2
     const end = cx + h * (g + L)
     const reserve = 1 + g // köşe taşı için ayrılan sütun
-    if (h * end <= X - reserve || d) {
+    // Telefon kolunda içe dönen satırda köşeden sonra enine çift gelebilir (köşenin ortasından 1u uzanır): +0,5u pay
+    const fits = h === side ? h * end <= X - reserve : side * end >= inner + reserve + (strict ? 0.5 : 0)
+    // çift taş sığmasa da satırda kalır (en çok 1u taşar); Telefon kolunda içe dönen satırda sınır kesindir
+    if (fits || (d && (h === side || !strict))) {
       // satırda. Çift taş her zaman satırda kalır (köşe olmaz): ayrılan sütuna sığar, en kötü durumda 1u taşar
       out.push({ x: cx + h * (g + L / 2), y, rot: rotFor(angleOf(h, 0)) })
       cx = end
     } else {
       // köşe: dikey taş, ilk yarısı son ucun yanında, satır değiştirme yönüne uzanır
       const ccx = cx + h * (g + 0.5)
-      out.push({ x: ccx, y: y + v * 0.5, rot: rotFor(angleOf(0, v)) })
+      // Telefon kolunda köşeye düşen çift uzunlamasına durur (enine dursa iç sınırı aşardı)
+      out.push({ x: ccx, y: y + v * 0.5, rot: d && strict ? angleOf(0, v) : rotFor(angleOf(0, v)) })
       cornerX = ccx
       cornerEndY = y + v * 1.5
       afterCorner = true
@@ -152,4 +158,37 @@ export function inferAnchor(prevBoard: Tile[], prevAnchor: number, board: Tile[]
   if (off < 0 || off + prevBoard.length > board.length) return null
   for (let i = 0; i < prevBoard.length; i++) if (key(board[off + i]) !== key(prevBoard[i])) return null
   return prevAnchor + off
+}
+
+// ── Telefon (F-07): çatallı dizilim ─────────────────────────
+// Çatal merkezde dik durur. Sol ve sağ kollar yatay yılan (101 gibi) ama içe dönen satırlar çatal sütununu geçmez;
+// yukarı kol yukarı gidip sağa, aşağı kol aşağı gidip sola döner (fırıldak): dört kol birbirinin alanına girmez.
+// Çatal yokken 101'in yılanı (anchor = açılış taşı).
+
+export interface CrossPlaces {
+  line: Place[]
+  up: Place[]
+  down: Place[]
+}
+
+const rotU = (p: Place): Place => ({ x: p.y, y: -p.x, rot: p.rot - 90 })
+const rotD = (p: Place): Place => ({ x: -p.y, y: p.x, rot: p.rot + 90 })
+
+export function crossLayout(line: Tile[], anchor: number, spin: number, up: Tile[], down: Tile[], X: number, Y: number, g = GAP): CrossPlaces {
+  if (spin < 0 || spin >= line.length) return { line: snakeLayout(line, anchor, X, g), up: [], down: [] }
+  const out: Place[] = new Array(line.length)
+  out[spin] = { x: 0, y: 0, rot: 90 }
+  const inner = 1 + g // kollardaki enine çiftler (2u) komşu kola taşmasın
+  // Dönen satır köşesiyle birlikte iç sınıra kadar sığmalı: en kötü köşe X - (3 + 2g) civarında, dönen satırın ilk
+  // taşı ve yeni köşe 2,5 + g yer ister → kol en az iç sınır + 5,5 + 3g. Taşan masayı ekran ölçekler (view fit).
+  const minArm = inner + 6.5 + 3 * g
+  X = Math.max(X, minArm)
+  Y = Math.max(Y, minArm)
+  chain(line.slice(spin + 1), 1, 0.5, X, g, inner).forEach((p, i) => (out[spin + 1 + i] = p))
+  chain(line.slice(0, spin).reverse(), -1, -0.5, X, g, inner).forEach((p, i) => (out[spin - 1 - i] = p))
+  return {
+    line: out,
+    up: chain(up, 1, 1, Y, g, inner).map(rotU),
+    down: chain(down, 1, 1, Y, g, inner).map(rotD),
+  }
 }
