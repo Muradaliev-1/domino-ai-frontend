@@ -1,7 +1,7 @@
 import './styles.css'
 import { installInput } from './drag'
 import { initialModel, playLocal, reduce, type Model } from './model'
-import { Connection, session } from './net'
+import { Connection, session, wsBase } from './net'
 import type { ServerMsg } from './protocol'
 import { View } from './view'
 import { lang } from './i18n'
@@ -69,6 +69,12 @@ const conn = new Connection(
     update(model)
   },
 )
+
+// ücretsiz sunucu boşta uyur: sayfa açılır açılmaz uyandır, masa kurulana kadar ısınmış olsun
+try {
+  const http = wsBase().replace(/^ws/, 'http').replace(/\/ws\/?$/, '')
+  void fetch(`${http}/rooms`, { mode: 'no-cors', cache: 'no-store' }).catch(() => undefined)
+} catch { /* yok */ }
 
 function play(mv: Parameters<typeof playLocal>[1]) {
   if (!model.legal.length) return

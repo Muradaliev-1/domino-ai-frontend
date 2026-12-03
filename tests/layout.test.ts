@@ -187,6 +187,23 @@ describe('Telefon dizilimi (F-07)', () => {
       }
     }
   })
+  it('T-4 telefon iki yanı ilk kapanan çift (masaya ilk gelen değil; kullanıcı, 2026-12-03)', () => {
+    let st = placeTel(emptyTel(), [1, 1], 'R').state
+    expect(st.spin).toBe(-1)
+    st = placeTel(st, [1, 6], 'R').state
+    st = placeTel(st, [6, 6], 'R').state
+    expect(st.spin).toBe(-1)
+    st = placeTel(st, [6, 3], 'R').state // 6|6 iki yanı kapandı, 1|1'in solu açık
+    expect(st.spin).toBe(2)
+    expect(st.line[st.spin]).toEqual([6, 6])
+    st = placeTel(st, [4, 1], 'L').state // 1|1 de kapandı: telefon değişmez
+    expect(st.spin).toBe(3)
+    expect(st.line[st.spin]).toEqual([6, 6])
+    expect(openSides(st)).toEqual(['L', 'R', 'U', 'D'])
+    expect(endOf(st, 'U')).toBe(6)
+    // masada tek çift: ilk eklemede yalnız bir yanı kapanır
+    expect(placeTel(placeTel(emptyTel(), [5, 5], 'R').state, [5, 1], 'L').state.spin).toBe(-1)
+  })
   it('T-3 çatal yokken 101 yılanı', () => {
     const line: Tile[] = [[1, 2], [2, 3], [3, 4]]
     expect(crossLayout(line, 1, -1, [], [], 7, 5).line).toEqual(snakeLayout(line, 1, 7))

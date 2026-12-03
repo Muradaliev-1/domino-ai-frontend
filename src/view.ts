@@ -95,6 +95,8 @@ export class View {
   private inviteNote: HTMLElement
   private joinBtn: HTMLButtonElement
   private lobbyErr: HTMLElement
+  private lobbyNet!: HTMLElement   // lobide bağlantı durumu (sunucu uyurken masa kurma sessiz kalmasın)
+  private goBtn: HTMLButtonElement | null = null
   private setupPlayers = 4
   private setupTeams = true      // 4 kişide takımlı / takımsız (F-08)
   private setupDraw = 2          // 3 kişide bazar çekişi: 1 tek-tek, 2 cüt-cüt
@@ -187,6 +189,7 @@ export class View {
     this.overlay = h('div', 'overlay', root)
     // lobi
     this.lobby = h('div', 'screen lobby', root)
+    this.lobbyNet = h('div', 'lobbynet', this.lobby)
     this.buildHome()
     const card = h('form', 'card', this.lobby)
     // Ü1: domino menüsünden ana menüye
@@ -425,6 +428,7 @@ export class View {
     for (const f of this.levelSyncs) f()
     const go = h('button', 'primary create', card, t('setup.go'))
     go.type = 'button'
+    this.goBtn = go
     go.addEventListener('click', () => {
       const n = this.setupPlayers
       const tel = this.setupGame === 'telefon'
@@ -801,6 +805,15 @@ export class View {
     this.renderRoom()
     const wl = LEVELS.find((l) => l.key === m.level)
     this.waitLevel.textContent = wl ? t('level.show', { x: wl.label }) : ''
+    // lobide bağlanırken (ücretsiz sunucu uykudan uyanırken bir dakikayı bulabilir) durum görünür, tekrar basılmaz
+    const busy = m.screen === 'lobby' && (this.netState === 'connecting' || this.netState === 'reconnecting')
+    this.lobbyNet.textContent = busy ? t('net.waking') : ''
+    this.lobbyNet.classList.toggle('show', busy)
+    this.lobby.classList.toggle('busy', busy)
+    if (this.goBtn) {
+      this.goBtn.disabled = busy
+      this.goBtn.textContent = busy ? t('net.connecting') : t('setup.go')
+    }
     if (m.screen === 'lobby') {
       this.lobbyErr.textContent = m.joinError ?? ''
       if (m.joinError) this.lobby.classList.remove('setup-open')

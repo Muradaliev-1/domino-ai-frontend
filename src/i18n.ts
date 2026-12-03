@@ -123,6 +123,7 @@ const D = {
   'pass.btn': { tr: 'Pas geç', az: 'Pas keç', ru: 'Пас' },
   'bazar.title': { tr: 'Oynanacak taşın yok · bazardan çek', az: 'Oynamağa daşın yoxdur · bazardan çək', ru: 'Нечем ходить · возьмите из базара' },
   'bazar.aria': { tr: 'Bazardan taş çek', az: 'Bazardan daş çək', ru: 'Взять кость из базара' },
+  'net.waking': { tr: 'Sunucuya bağlanılıyor… Sunucu uykudaysa açılması bir dakikayı bulabilir.', az: 'Serverə qoşulur… Server yuxudadırsa, açılması bir dəqiqəyə qədər çəkə bilər.', ru: 'Подключение к серверу… Если сервер спал, запуск может занять до минуты.' },
   'net.connecting': { tr: 'Bağlantı kuruluyor…', az: 'Bağlantı qurulur…', ru: 'Подключение…' },
   'net.closed': { tr: 'Bağlantı kapandı (başka sekmede açık olabilir)', az: 'Bağlantı kəsildi (başqa vərəqdə açıq ola bilər)', ru: 'Соединение закрыто (возможно, игра открыта в другой вкладке)' },
   'seat.tiles': { tr: '{n} taş', az: '{n} daş', ru: 'костей: {n}' },

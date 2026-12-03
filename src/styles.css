@@ -106,6 +106,28 @@ button, input { font: inherit; color: inherit; }
 }
 .banner.show { transform: translate(-50%, 0); opacity: 1; }
 .table.portrait .banner { top: calc(var(--sat) + 62px); }
+/* lobide bağlantı durumu: sunucu uyanırken masa kurma ve katılma sessiz kalmasın */
+.lobbynet {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 80;
+  max-width: min(92vw, 420px);
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: #3a2a0c;
+  color: #ffe3a3;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  border: 1px solid rgba(245, 196, 81, 0.35);
+  transition: transform 0.3s, opacity 0.3s;
+}
+.lobbynet.show { transform: translate(-50%, 0); opacity: 1; }
+.lobby.busy button.primary { opacity: 0.7; }
 
 .toast {
   position: absolute;

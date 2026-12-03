@@ -118,3 +118,19 @@ test('E-10 yanlış kod: lobide hata; 2 kişilik masada iki insan oynar', async 
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+test('E-17 sunucu yanıt vermezken masa kurma sessiz kalmaz: lobide bağlanıyor bildirimi, düğme kilitli', async ({ browser }) => {
+  // kullanıcı (2026-12-03): uyuyan sunucuda "Masayı kur"a basınca hiçbir şey olmuyor sanıldı
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } })
+  const a = await ctx.newPage()
+  await openDomino(a, '/?ws=ws://127.0.0.1:9/ws')          // ulaşılamayan sunucu: bağlantı hep yeniden denenir
+  await expect(a.locator('.lobbynet')).not.toHaveClass(/show/)
+  await a.fill('input.name', 'Ayla')
+  await a.click('button.create-open')
+  await a.locator('.setup .chip', { hasText: 'Telefon' }).click()
+  await a.click('button.create')
+  await expect(a.locator('.lobbynet.show')).toContainText('Sunucuya bağlanılıyor')
+  await expect(a.locator('button.create')).toBeDisabled()
+  await expect(a.locator('button.create')).toHaveText('Bağlantı kuruluyor…')
+  await ctx.close()
+})

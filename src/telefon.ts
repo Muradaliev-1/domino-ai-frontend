@@ -1,6 +1,6 @@
 // Telefon (365) masası (F-07): saf tahta mantığı (sunucudaki domino/telefon.py TelBoard'un aynısı, yalnız gösterim için).
-// Ana sıra soldan sağa yönlü taşlar; masaya gelen ilk çift "çatal". Çatalın iki yanı da kapanınca yukarı (U) ve
-// aşağı (D) kolları açılır; kollardaki taşlar çataldan dışa doğru yönlüdür (a = içteki uç).
+// Ana sıra soldan sağa yönlü taşlar; çatal ("telefon") iki yanı ilk kapanan çifttir (masaya ilk gelen olmayabilir);
+// o andan sonra yukarı (U) ve aşağı (D) kolları da açılır; kollardaki taşlar çataldan dışa doğru yönlüdür (a = içteki uç).
 
 import { isDouble, type Side, type Tile } from './protocol'
 
@@ -8,7 +8,7 @@ export interface TelState {
   line: Tile[]
   up: Tile[]
   down: Tile[]
-  spin: number // çatalın ana sıradaki yeri; yoksa -1
+  spin: number // çatalın ana sıradaki yeri; iki yanı kapanana dek -1
 }
 
 export const emptyTel = (): TelState => ({ line: [], up: [], down: [], spin: -1 })
@@ -36,19 +36,20 @@ export function placeTel(s: TelState, tile: Tile, side: Side): { state: TelState
   let spin = s.spin
   if (!line.length) {
     line.push([a, b])
-    if (a === b) spin = 0
     return { state: { line, up, down, spin }, arm: 'line', index: 0 }
   }
   const v = endOf(s, side)
   if (side === 'L') {
+    const closes = spin < 0 && line.length > 1 && isDouble(line[0])
     line.unshift(b === v ? [a, b] : [b, a])
     if (spin >= 0) spin += 1
-    else if (a === b) spin = 0
+    else if (closes) spin = 1
     return { state: { line, up, down, spin }, arm: 'line', index: 0 }
   }
   if (side === 'R') {
+    const closes = spin < 0 && line.length > 1 && isDouble(line[line.length - 1])
     line.push(a === v ? [a, b] : [b, a])
-    if (spin < 0 && a === b) spin = line.length - 1
+    if (closes) spin = line.length - 2
     return { state: { line, up, down, spin }, arm: 'line', index: line.length - 1 }
   }
   const arm = side === 'U' ? up : down
