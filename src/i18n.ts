@@ -120,6 +120,7 @@ const D = {
   'hud.meta': { tr: "{t}'e · Tur {n}", az: '{t} xala · Raund {n}', ru: 'до {t} · Раунд {n}' },
   'hud.bazar': { tr: 'Bazar {n}', az: 'Bazar {n}', ru: 'Базар {n}' },
   'pass.bubble': { tr: 'Pas', az: 'Pas', ru: 'Пас' },
+  'together.btn': { tr: '{x} birlikte at · +{n}', az: '{x} birlikdə at · +{n}', ru: '{x} вместе · +{n}' },
   'pass.btn': { tr: 'Pas geç', az: 'Pas keç', ru: 'Пас' },
   'bazar.title': { tr: 'Oynanacak taşın yok · bazardan çek', az: 'Oynamağa daşın yoxdur · bazardan çək', ru: 'Нечем ходить · возьмите из базара' },
   'bazar.aria': { tr: 'Bazardan taş çek', az: 'Bazardan daş çək', ru: 'Взять кость из базара' },

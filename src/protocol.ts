@@ -13,6 +13,8 @@ export interface MoveDict {
   side?: Side | null
   /** Telefon: bu oynayışın yazdırdığı puan (yayında) */
   points?: number
+  /** Telefon birlikte atma: en az 2 çift, her biri ayrı kola; tile/side ilk parçanınki */
+  parts?: { tile: Tile; side: Side }[]
 }
 
 export const sideOfMove = (mv: MoveDict): Side => (mv.side ?? (mv.to_left ? 'L' : 'R'))
@@ -164,3 +166,7 @@ export const HUMAN_SEATS = [0, 2]
 /** Sunucu bot_seats göndermezse (eski sunucu) otomatik odanın sabit düzeni */
 export const defaultBots = (players: number): number[] => (players === 2 ? [1] : players === 3 ? [1, 2] : [1, 3])
 export const teamOf = (p: number): 0 | 1 => (p % 2 === 0 ? 0 : 1)
+
+/** Hamlenin masaya giden taş(lar)ı ve kolları (birlikte atmada hepsi). */
+export const partsOf = (mv: MoveDict): { tile: Tile; side: Side }[] =>
+  mv.parts && mv.parts.length ? mv.parts : [{ tile: mv.tile, side: sideOfMove(mv) }]

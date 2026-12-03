@@ -3,7 +3,7 @@
 
 import { computeGeometry, handSlots, relSeat, seatAt, type Geometry, type Pt } from './geometry'
 import { crossLayout, ghostPlace, OVERFLOW, snakeLayout, type Place } from './layout'
-import { freeForAll, isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, sideOf, visibleHand, type Model } from './model'
+import { freeForAll, isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, sideOf, togetherMoves, visibleHand, type Model } from './model'
 import { isDouble, sideOfMove, teamOf, tileId, type MoveDict, type Tile } from './protocol'
 import { placeTel } from './telefon'
 import type { TableOpts } from './net'
@@ -82,6 +82,8 @@ export class View {
   private toast: HTMLElement
   private hint: HTMLElement
   private passBtn: HTMLButtonElement
+  private together!: HTMLElement      // Telefon: çiftleri birlikte atma düğmeleri
+  private togetherKey = ''
   private bazar!: HTMLElement
   private bazarCount!: HTMLElement
   private bazarPile!: HTMLElement
@@ -170,6 +172,7 @@ export class View {
       const pass = this.model.legal.find((m) => m.is_pass)
       if (pass) this.hooks.onPlay(pass)
     })
+    this.together = h('div', 'together', this.table)
     // bazar (2 kişilik): oynanacak taş yoksa önüne gelir, her dokunuş bir taş çeker
     this.bazar = h('div', 'bazar', this.table)
     const bh = h('div', 'bhead', this.bazar)
@@ -926,11 +929,27 @@ export class View {
     }
   }
 
+  /** Telefon birlikte atma: her seçenek bir düğme ("4|4 + 1|1 birlikte · +10"); yalnız puan yazdıranlar gelir. */
+  private renderTogether(opts: { mv: MoveDict; points: number }[]) {
+    const key = opts.map((o) => JSON.stringify(o.mv.parts) + o.points).join(';')
+    this.together.classList.toggle('show', opts.length > 0)
+    if (key === this.togetherKey) return
+    this.togetherKey = key
+    this.together.replaceChildren()
+    for (const o of opts) {
+      const tiles = (o.mv.parts ?? []).map((p) => `${p.tile[0]}|${p.tile[1]}`).join(' + ')
+      const b = h('button', 'tgbtn', this.together, t('together.btn', { x: tiles, n: o.points }))
+      b.type = 'button'
+      b.addEventListener('click', () => this.hooks.onPlay(o.mv))
+    }
+  }
+
   private renderHint() {
     const m = this.model
     const myTurn = m.legal.length > 0 && !m.roundOver
     const pass = myTurn && mustPass(m)
     this.passBtn.classList.toggle('show', pass)
+    this.renderTogether(myTurn && !m.pending ? togetherMoves(m) : [])
     let text = ''
     if (m.screen === 'game' && !m.roundOver) {
       if (m.mustDraw) text = ''

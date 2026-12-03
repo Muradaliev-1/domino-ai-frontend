@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeGeometry, handSlots, relSeat, seatAt } from '../src/geometry'
-import { applyLocal, freeForAll, initialModel, myTeam, oppLabel, optionsFor, playLocal, reduce, seatLabel, sideOf, visibleHand, type Model } from '../src/model'
+import { applyLocal, freeForAll, initialModel, myTeam, oppLabel, optionsFor, playLocal, reduce, seatLabel, sideOf, togetherMoves, visibleHand, type Model } from '../src/model'
 import type { GameStateMsg, MoveDict, Tile } from '../src/protocol'
 import { DICT, errText, setLang, t } from '../src/i18n'
 
@@ -324,5 +324,25 @@ describe('F-07 Telefon modeli', () => {
     m = reduce(m, { type: 'game_started', message: '', players: {}, round_no: 2, starter: 0 })
     expect(m.arms).toEqual({ up: [], down: [] })
     expect(m.spinner).toBe(-1)
+  })
+  it('TM-4 birlikte atma (kullanıcı, 2026-12-03): ayrı düğme seçeneği, tek taş yerleri arasında değil; iyimser hamle ikisini de koyar', () => {
+    const board: Tile[] = [[4, 3], [3, 6], [6, 0], [0, 5], [5, 6], [6, 1]]
+    const multi: MoveDict = { tile: [4, 4], side: 'L', to_left: true, is_pass: false,
+      parts: [{ tile: [4, 4], side: 'L' }, { tile: [1, 1], side: 'R' }] }
+    let m = reduce(initialModel(), tel({ board, spinner: -1, spinner_open: false, left_val: 4, right_val: 1,
+      your_hand: [[1, 1], [4, 4], [2, 3]], hand_sizes: [3, 7, 7, 7],
+      legal_moves: [{ tile: [1, 1], side: 'R', to_left: false, is_pass: false }, { tile: [4, 4], side: 'L', to_left: true, is_pass: false }, multi] }))
+    expect(optionsFor(m, [4, 4]).map((x) => x.side)).toEqual(['L'])
+    expect(togetherMoves(m)).toEqual([{ mv: multi, points: 10 }])
+    m = playLocal(m, multi)
+    expect(m.board).toEqual([[4, 4], ...board, [1, 1]])
+    expect(visibleHand(m)).toEqual([[2, 3]])
+    expect(m.handSizes[0]).toBe(1)
+    expect(m.last?.tile).toBe('1-1')
+    // başkasının birlikte atması: el sayısı iki düşer, puan bildirilir
+    let o = reduce(initialModel(), tel({ board, spinner: -1, your_index: 0, current_player: 1, is_your_turn: false, legal_moves: [], hand_sizes: [3, 5, 7, 7] }))
+    o = reduce(o, { type: 'agent_move', player: 1, move: { ...multi, points: 10 }, board: [[4, 4], ...board, [1, 1]], arms: { up: [], down: [] }, spinner: -1 })
+    expect(o.handSizes[1]).toBe(3)
+    expect(o.notice).toBe('Yapay zekâ +10 yazdı')
   })
 })

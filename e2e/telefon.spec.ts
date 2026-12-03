@@ -107,3 +107,46 @@ test('E-16 Telefon 4 kişi takımlı: çatallı tahta çakışmasız ve doğru y
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+test('E-18 Telefon birlikte atma: düğme yalnız puanlı çift grubu için çıkar, basınca çiftler tek hamlede gider', async ({ browser }) => {
+  // kullanıcı (2026-12-03): uçlara uyan 2-4 çift, son toplam 5'in katıysa birlikte atılır, puan bir kez yazılır.
+  // Rastgele oyunda insana bu fırsat seyrek düşer: kullanıcının gösterdiği durum istemciye verilir (sunucu kuralı
+  // backend T-T9 ve T-DM18'de), düğme, etiket, iyimser hamle ve sunucuya giden `parts` denetlenir.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } })
+  const page = await ctx.newPage()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  const sent: string[] = []
+  page.on('websocket', (ws) => ws.on('framesent', (f) => sent.push(String(f.payload))))
+  await createTelefon(page, 2)
+  await page.click('.room button.start')
+  await expect.poll(async () => (await model(page)).screen).toBe('game')
+  const board = [[4, 3], [3, 6], [6, 0], [0, 5], [5, 6], [6, 1]]
+  const multi = { tile: [4, 4], side: 'L', to_left: true, is_pass: false, parts: [{ tile: [4, 4], side: 'L' }, { tile: [1, 1], side: 'R' }] }
+  const single = (tile: number[], side: string) => ({ tile, side, to_left: side === 'L', is_pass: false })
+  const feed = (legal: unknown[]) => page.evaluate(({ board, legal }) => {
+    const d = (window as unknown as { __domino: { model: { your_index?: number; me: number }; feed: (m: unknown) => void } }).__domino
+    d.feed({ type: 'game_state', game: 'telefon', num_players: 2, teams: false, draw: 2, board, arms: { up: [], down: [] }, spinner: -1,
+      spinner_open: false, ends: { L: 4, R: 1 }, your_hand: [[1, 1], [1, 2], [2, 5], [4, 4], [4, 5], [6, 6]], your_index: d.model.me,
+      current_player: d.model.me, is_your_turn: true, legal_moves: legal, left_val: 4, right_val: 1, hand_sizes: [6, 5], pass_count: 0,
+      is_game_over: false, team_scores: [0, 0], players: {}, missing_numbers: [], boneyard_size: 4, must_draw: false,
+      match: { score: [0, 0], pending: [0, 0], unlocked: [true, true], round_no: 1, target: 365 } })
+  }, { board, legal })
+  // birlikte atma yokken düğme de yok
+  await feed([single([1, 1], 'R'), single([4, 4], 'L')])
+  await expect(page.locator('.together')).not.toHaveClass(/show/)
+  await feed([single([1, 1], 'R'), single([1, 2], 'R'), single([4, 4], 'L'), single([4, 5], 'L'), multi])
+  await expect(page.locator('.together.show .tgbtn')).toHaveCount(1)
+  await expect(page.locator('.together.show .tgbtn')).toHaveText('4|4 + 1|1 birlikte at · +10')
+  // bildirimle çakışmaz
+  const [tb, tt] = [await page.locator('.together .tgbtn').boundingBox(), await page.locator('.toast').boundingBox()]
+  if (tb && tt) expect(tb.y + tb.height <= tt.y || tt.y + tt.height <= tb.y).toBe(true)
+  await page.screenshot({ path: 'test-results/E-18-birlikte-at.png' })
+  await page.locator('.together.show .tgbtn').click()
+  await expect.poll(() => sent.find((x) => x.includes('"parts"')) ?? '').toContain('"type":"move"')
+  const msg = JSON.parse(sent.find((x) => x.includes('"parts"'))!)
+  expect(msg.parts).toEqual([{ tile: [4, 4], side: 'L' }, { tile: [1, 1], side: 'R' }])
+  await expect(page.locator('.together')).not.toHaveClass(/show/)
+  expect(errors).toEqual([])
+  await ctx.close()
+})

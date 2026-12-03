@@ -3,8 +3,8 @@
 import { inferAnchor } from './layout'
 import type { GameOverMsg, GameStateMsg, LobbyMsg, MatchPublic, MoveDict, ServerMsg, Tile } from './protocol'
 import { errText, t } from './i18n'
-import { defaultBots, sideOfMove, teamOf, tileId } from './protocol'
-import { placeTel } from './telefon'
+import { defaultBots, partsOf, teamOf, tileId } from './protocol'
+import { endsSum, placeTel, type TelState } from './telefon'
 
 /** room: özel masa lobisi (F-02), koltuklar ve davet kodu */
 export type Screen = 'lobby' | 'waiting' | 'room' | 'game'
@@ -201,7 +201,8 @@ export function reduce(m: Model, msg: ServerMsg): Model {
       // kendi iyimser hamlemizin onayı: tahta zaten aynı
       const seq = m.seq + 1
       const sizes = [...m.handSizes]
-      if (!msg.move.is_pass) sizes[msg.player] = Math.max(0, sizes[msg.player] - 1)
+      const mparts = msg.move.is_pass ? [] : partsOf(msg.move)
+      sizes[msg.player] = Math.max(0, sizes[msg.player] - mparts.length)
       const mine = msg.player === m.me && m.pending !== null
       const base = withBoard({ ...m, arms: msg.arms ?? m.arms, spinner: msg.spinner ?? m.spinner }, msg.board)
       const next: Model = {
@@ -210,7 +211,7 @@ export function reduce(m: Model, msg: ServerMsg): Model {
         thinking: null,
         legal: msg.player === m.me ? [] : m.legal,
         current: (msg.player + 1) % m.players,
-        last: { player: msg.player, kind: msg.move.is_pass ? 'pass' : 'tile', tile: msg.move.is_pass ? undefined : tileId(msg.move.tile), seq },
+        last: { player: msg.player, kind: msg.move.is_pass ? 'pass' : 'tile', tile: mparts.length ? tileId(mparts[mparts.length - 1].tile) : undefined, seq },
         seq,
         pending: mine ? null : m.pending,
       }
@@ -260,19 +261,22 @@ export function reduce(m: Model, msg: ServerMsg): Model {
 export function playLocal(m: Model, mv: MoveDict): Model {
   const seq = m.seq + 1
   const sizes = [...m.handSizes]
-  if (!mv.is_pass) sizes[m.me] = Math.max(0, sizes[m.me] - 1)
+  const parts = mv.is_pass ? [] : partsOf(mv)        // Telefon birlikte atma: birden çok çift
+  sizes[m.me] = Math.max(0, sizes[m.me] - parts.length)
   let base: Model
   if (m.game === 'telefon' && !mv.is_pass) {
-    const { state } = placeTel({ line: m.board, up: m.arms.up, down: m.arms.down, spin: m.spinner }, mv.tile, m.board.length ? sideOfMove(mv) : 'R')
+    let state: TelState = { line: m.board, up: m.arms.up, down: m.arms.down, spin: m.spinner }
+    for (const p of parts) state = placeTel(state, p.tile, state.line.length ? p.side : 'R').state
     base = withBoard({ ...m, arms: { up: state.up, down: state.down }, spinner: state.spin }, state.line)
   } else base = withBoard(m, applyLocal(m.board, mv))
+  const lastTile = parts.length ? parts[parts.length - 1].tile : undefined
   return {
     ...base,
-    hand: mv.is_pass ? m.hand : m.hand.filter((t) => !sameTile(t, mv.tile)),
+    hand: mv.is_pass ? m.hand : m.hand.filter((t) => !parts.some((p) => sameTile(t, p.tile))),
     handSizes: sizes,
     legal: [],
     current: (m.me + 1) % m.players,
-    last: { player: m.me, kind: mv.is_pass ? 'pass' : 'tile', tile: mv.is_pass ? undefined : tileId(mv.tile), seq },
+    last: { player: m.me, kind: mv.is_pass ? 'pass' : 'tile', tile: lastTile ? tileId(lastTile) : undefined, seq },
     seq,
     pending: { move: mv, snapshot: m },
   }
@@ -290,12 +294,22 @@ export function visibleHand(m: Model): Tile[] {
  * İnsan masada istediği uca koyabilsin diye burada aynalı sağ seçenek de sunulur.
  */
 export function optionsFor(m: Model, t: Tile): MoveDict[] {
-  const opts = m.legal.filter((mv) => !mv.is_pass && sameTile(mv.tile, t))
+  // birlikte atma ayrı düğmeyle oynanır, tek taşın yerleri arasında değil
+  const opts = m.legal.filter((mv) => !mv.is_pass && !mv.parts && sameTile(mv.tile, t))
   if (m.game === 'telefon') return opts               // Telefon: her kol ayrı hamle (sunucu hepsini verir)
   const [lv, rv] = m.ends
   if (m.board.length > 0 && lv === rv && opts.length === 1 && opts[0].to_left)
     opts.push({ ...opts[0], to_left: false })
   return opts
+}
+
+/** Telefon birlikte atma seçenekleri ve yazdıracakları puan (son uç toplamı). */
+export function togetherMoves(m: Model): { mv: MoveDict; points: number }[] {
+  return m.legal.filter((mv) => mv.parts && mv.parts.length > 1).map((mv) => {
+    let st: TelState = { line: m.board, up: m.arms.up, down: m.arms.down, spin: m.spinner }
+    for (const p of partsOf(mv)) st = placeTel(st, p.tile, p.side).state
+    return { mv, points: endsSum(st) }
+  })
 }
 
 export const mustPass = (m: Model) => m.legal.length > 0 && m.legal.every((mv) => mv.is_pass)

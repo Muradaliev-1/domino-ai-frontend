@@ -54,7 +54,8 @@ function update(m: Model) {
   model = m
   view.invalidate(m)
   // testler ve hata ayıklama için (oyun mantığı kullanmaz)
-  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view }
+  // feed: testlerde sunucu mesajını yalnız istemci durumuna uygular (sunucuya bir şey gitmez)
+  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view, feed: (msg: ServerMsg) => update(reduce(model, msg)) }
 }
 
 const conn = new Connection(

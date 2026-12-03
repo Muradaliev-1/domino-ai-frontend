@@ -1,6 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 
-export interface Mv { tile: [number, number]; to_left: boolean; is_pass: boolean; side?: string | null }
+export interface Mv { tile: [number, number]; to_left: boolean; is_pass: boolean; side?: string | null; parts?: { tile: [number, number]; side: string }[] }
 export interface M {
   screen: string
   me: number
@@ -74,7 +74,15 @@ export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean>
     await expect.poll(async () => (await model(page)).legal.length).toBe(0)
     return true
   }
-  const opts = m.legal.filter((x) => !x.is_pass)
+  // Telefon birlikte atma: varsa yarı yarıya düğmeyle oynanır (çiftler, tek hamle)
+  const together = m.legal.filter((x) => x.parts && x.parts.length > 1)
+  if (together.length && rnd(2) === 0) {
+    const k = m.hand.length
+    await page.locator('.together.show .tgbtn').nth(rnd(together.length)).click()
+    await expect.poll(async () => { const x = await model(page); return x.hand.length <= k - 2 || !!x.roundOver }).toBe(true)
+    return true
+  }
+  const opts = m.legal.filter((x) => !x.is_pass && !x.parts)
   const mv = opts[rnd(opts.length)]
   const id = tileId(mv.tile)
   const side = mv.side ?? (mv.to_left ? 'L' : 'R')                  // Telefon: U/D kolları da
