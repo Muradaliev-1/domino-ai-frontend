@@ -86,10 +86,10 @@ export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean>
   const mv = opts[rnd(opts.length)]
   const id = tileId(mv.tile)
   const side = mv.side ?? (mv.to_left ? 'L' : 'R')                  // Telefon: U/D kolları da
+  // kalabalık elde (bazardan çok çekiş) taşın ortası yandaki taşın altında kalabilir: görünen bir noktasına basılır
   const tile = page.locator(`.tile.hand[data-id="${id}"]`)
-  const box = (await tile.boundingBox())!
-  const cx = box.x + box.width / 2
-  const cy = box.y + box.height / 2
+  await (await tile.elementHandle())!.waitForElementState('stable')   // kalkma animasyonu bitsin
+  const { x: cx, y: cy } = await visiblePoint(page, `.tile.hand[data-id="${id}"]`)
   const sameTile = opts.filter((x) => tileId(x.tile) === id)
   if (mode === 'drag') {
     await page.mouse.move(cx, cy)
@@ -107,7 +107,9 @@ export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean>
       return { x: g.x + g.width / 2, y: g.y + g.height / 2 }
     })
   } else {
-    await tile.click()
+    // Playwright tıklaması kararlılığı ve hedefi denetler; nokta taşın görünen yeri
+    const bb = (await tile.boundingBox())!
+    await tile.click({ position: { x: cx - bb.x, y: cy - bb.y } })
     // iki uç sunulduysa (farklı uçlar ya da eşit uçlarda aynalı sağ, D-18) uç seçilir
     const ghost = page.locator(`.ghost[data-side="${side}"]`)
     if (sameTile.length > 1) await ghost.click()
@@ -118,6 +120,27 @@ export async function playOne(page: Page, mode: Mode = 'drag'): Promise<boolean>
   }
   await expect.poll(async () => (await model(page)).legal.length).toBe(0)
   return true
+}
+
+/** Elemanın üstte görünen (başka elemanın örtmediği) bir noktası; yoksa ortası. */
+export async function visiblePoint(page: Page, sel: string): Promise<{ x: number; y: number }> {
+  return page.evaluate((q) => {
+    const el = document.querySelector(q)!
+    const r = el.getBoundingClientRect()
+    const cx = r.left + r.width / 2
+    const cy = r.top + r.height / 2
+    const ys = [cy, r.top + r.height * 0.3, r.top + r.height * 0.7]
+    for (let i = 0; i <= 20; i++) {
+      for (const dx of [0, 1, -1]) {
+        const x = cx + dx * (r.width / 2) * (i / 20) * 0.9
+        for (const y of ys) {
+          const hit = document.elementFromPoint(x, y)
+          if (hit && (hit === el || el.contains(hit))) return { x, y }
+        }
+      }
+    }
+    return { x: cx, y: cy }
+  }, sel)
 }
 
 /** Dokunmatik sürükleme (CDP dokunma olayları → tarayıcı Pointer Events üretir). */

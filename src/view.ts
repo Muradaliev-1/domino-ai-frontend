@@ -9,6 +9,7 @@ import { placeTel } from './telefon'
 import type { TableOpts } from './net'
 import { makeTile, nearestRot, TileSprite, type T } from './tiles'
 import { lang, LANGS, setLang, t, type Key } from './i18n'
+import { RULES, type RuleGame } from './rules'
 
 export interface Target {
   move: MoveDict
@@ -202,6 +203,10 @@ export class View {
     h('div', 'logo', card).innerHTML = '<span class="lt"></span><span class="lt"></span>'
     h('h1', '', card, 'Domino')
     h('p', 'muted', card, t('app.subtitle'))
+    // Ü2: kurallar ekranı (101 ve Telefon sekmeleri)
+    const rulesBtn = h('button', 'linkbtn rulesbtn', card, t('rules.btn'))
+    rulesBtn.type = 'button'
+    rulesBtn.addEventListener('click', () => this.openRules())
     this.nameInput = h('input', 'name', card)
     this.nameInput.placeholder = t('lobby.name')
     this.nameInput.maxLength = 20
@@ -266,6 +271,7 @@ export class View {
       this.hooks.onJoin(n, 4, this.setupLevel)
     })
     this.buildSetup()
+    this.buildRules()
     // bekleme
     this.waiting = h('div', 'screen waiting', root)
     const wc = h('div', 'card', this.waiting)
@@ -318,6 +324,56 @@ export class View {
         window.location.reload()   // metinler kurulurken yazılır; oturum jetonu sekmede kalır
       })
     }
+  }
+
+  /** Ü2 kurallar ekranı: oyun türü sekmeleri, bölüm başlıkları ve maddeler (src/rules.ts, seçili dilde). */
+  private rules!: HTMLElement
+  private rulesGame: RuleGame = '101'
+  private buildRules() {
+    this.rules = h('div', 'rules', this.lobby)
+    this.rules.setAttribute('role', 'dialog')
+    this.rules.setAttribute('aria-modal', 'true')
+    const card = h('div', 'card rulescard', this.rules)
+    const top = h('div', 'rulestop', card)
+    h('h2', '', top, t('rules.title'))
+    const close = h('button', 'rulesclose', top, '✕')
+    close.type = 'button'
+    close.setAttribute('aria-label', t('rules.close'))
+    close.addEventListener('click', () => this.closeRules())
+    const tabs = h('div', 'chips rulestabs', card)
+    const body = h('div', 'rulesbody', card)
+    const book = RULES[lang()]
+    const games: { key: RuleGame; label: string }[] = [{ key: '101', label: '101' }, { key: 'telefon', label: t('setup.telefon') }]
+    const chips = games.map((g) => {
+      const c = h('button', 'chip', tabs, g.label)
+      c.type = 'button'
+      c.dataset.game = g.key
+      c.addEventListener('click', () => show(g.key))
+      return c
+    })
+    const show = (g: RuleGame) => {
+      this.rulesGame = g
+      for (const c of chips) c.classList.toggle('on', c.dataset.game === g)
+      body.replaceChildren()
+      for (const sec of book[g]) {
+        const s = h('section', 'rulesec', body)
+        h('h3', '', s, sec.h)
+        const ul = h('ul', '', s)
+        for (const it of sec.items) h('li', '', ul, it)
+      }
+      body.scrollTop = 0
+    }
+    show(this.rulesGame)
+    this.rules.addEventListener('click', (e) => { if (e.target === this.rules) this.closeRules() })
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.rules.classList.contains('show')) this.closeRules() })
+  }
+
+  openRules() {
+    this.rules.classList.add('show')
+  }
+
+  closeRules() {
+    this.rules.classList.remove('show')
   }
 
   /** Ana menü ↔ domino menüsü (ikisi de lobi ekranında; seçim sekmede hatırlanır, yenilemede kaybolmaz). */

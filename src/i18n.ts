@@ -25,6 +25,9 @@ const D = {
   'home.loto': { tr: 'Loto', az: 'Loto', ru: 'Лото' },
   'home.soon': { tr: 'yakında', az: 'tezliklə', ru: 'скоро' },
   'home.lang': { tr: 'Dil', az: 'Dil', ru: 'Язык' },
+  'rules.btn': { tr: 'Kurallar', az: 'Qaydalar', ru: 'Правила' },
+  'rules.title': { tr: 'Oyun kuralları', az: 'Oyun qaydaları', ru: 'Правила игры' },
+  'rules.close': { tr: 'Kapat', az: 'Bağla', ru: 'Закрыть' },
   'menu.back': { tr: '← Oyunlar', az: '← Oyunlar', ru: '← Игры' },
 
   // domino menüsü
