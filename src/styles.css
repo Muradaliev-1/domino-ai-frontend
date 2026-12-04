@@ -658,6 +658,13 @@ button, input { font: inherit; color: inherit; }
 .game.soon { cursor: default; opacity: 0.5; }
 .linkbtn.tohome { align-self: flex-start; border: 0; background: transparent; color: var(--ink-dim); font-size: 14px; padding: 0; cursor: pointer; }
 .linkbtn.tohome:hover { color: var(--ink, #fff); }
+/* Ü2 istatistik */
+.lobby .stats { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.2); border: 1px solid var(--glass-line); font-size: 13px; }
+.lobby .stats .stitle { color: var(--ink-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+.lobby .stats .snone { color: var(--ink-dim); }
+.lobby .stats .srow { display: flex; justify-content: space-between; gap: 10px; }
+.lobby .stats .sgame { font-weight: 700; }
+.lobby .stats .sval { color: var(--ink, #fff); font-variant-numeric: tabular-nums; }
 /* Ü2 kurallar ekranı */
 .linkbtn.rulesbtn { border: 0; background: transparent; color: var(--accent); font-size: 14px; font-weight: 650; padding: 2px 6px; margin-top: -6px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .rules {

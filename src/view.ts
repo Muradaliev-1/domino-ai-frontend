@@ -10,6 +10,7 @@ import type { TableOpts } from './net'
 import { makeTile, nearestRot, TileSprite, type T } from './tiles'
 import { lang, LANGS, setLang, t, type Key } from './i18n'
 import { RULES, type RuleGame } from './rules'
+import { winRate, type Stats } from './stats'
 
 export interface Target {
   move: MoveDict
@@ -207,6 +208,8 @@ export class View {
     const rulesBtn = h('button', 'linkbtn rulesbtn', card, t('rules.btn'))
     rulesBtn.type = 'button'
     rulesBtn.addEventListener('click', () => this.openRules())
+    // Ü2: bu cihazdaki maç istatistiği
+    this.statsBox = h('div', 'stats', card)
     this.nameInput = h('input', 'name', card)
     this.nameInput.placeholder = t('lobby.name')
     this.nameInput.maxLength = 20
@@ -323,6 +326,26 @@ export class View {
         setLang(l.key, true)
         window.location.reload()   // metinler kurulurken yazılır; oturum jetonu sekmede kalır
       })
+    }
+  }
+
+  /** Ü2 istatistik: oyun türüne göre biten ve kazanılan maç (bu cihaz). */
+  private statsBox!: HTMLElement
+  setStats(s: Stats) {
+    const box = this.statsBox
+    box.replaceChildren()
+    const rows = (['101', 'telefon'] as const).filter((g) => s.games[g].played > 0)
+    h('div', 'stitle', box, t('stats.title'))
+    if (!rows.length) {
+      h('div', 'snone', box, t('stats.none'))
+      return
+    }
+    for (const g of rows) {
+      const x = s.games[g]
+      const row = h('div', 'srow', box)
+      row.dataset.game = g
+      h('span', 'sgame', row, g === '101' ? '101' : t('setup.telefon'))
+      h('span', 'sval', row, t('stats.line', { p: x.played, w: x.won, r: winRate(x) ?? 0 }))
     }
   }
 

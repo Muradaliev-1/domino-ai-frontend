@@ -93,3 +93,34 @@ test('E-19 kurallar ekranı: domino menüsünden açılır, 101 ve Telefon sekme
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+test('E-20 istatistik: boşken not; maç sonu sayılır (aynı maç bir kez), türler ayrı, yenilemede kalır, menüde görünür', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const p = await ctx.newPage()
+  const errors: string[] = []
+  p.on('pageerror', (e) => errors.push(String(e)))
+  await p.goto('/')
+  await p.locator('.home .game.open').click()
+  const box = p.locator('.lobby form.card .stats')
+  await expect(box).toBeVisible()
+  await expect(box).toContainText('Henüz biten maç yok')
+  // sunucusuz: istemciye masa ve maç sonu verilir (sunucuya bir şey gitmez)
+  const over = (o: Record<string, unknown>) => ({
+    type: 'game_over', team_a_score: 30, team_b_score: 0, winner: 'Maç bitti', hands: [[], [], [], []], reason: 'out',
+    round_winner_team: 0, match: { score: [105, 40], pending: [0, 0], unlocked: [true, true], round_no: 6, target: 101 },
+    match_winner: 0, round_no: 6, ...o,
+  })
+  await p.evaluate(() => (window as any).__domino.feed({ type: 'joined', room_id: 'R1', slot: 0, seat: 0, num_players: 4, resumed: false, message: '' }))
+  await p.evaluate((m) => (window as any).__domino.feed(m), over({}))
+  await p.evaluate((m) => (window as any).__domino.feed(m), over({}))                  // yeniden gelen aynı maç sonu
+  await p.evaluate((m) => (window as any).__domino.feed(m), over({ game: 'telefon', match_winner: 1, match: { score: [370, 200], pending: [0, 0], unlocked: [true, true], round_no: 9, target: 365 }, round_no: 9 }))
+  await p.evaluate((m) => (window as any).__domino.feed(m), over({ match_winner: null, team_a_score: 12, round_no: 7 }))  // maç sürüyor: sayılmaz
+  expect(await p.evaluate(() => (window as any).__domino.stats().games)).toEqual({ '101': { played: 1, won: 1 }, telefon: { played: 1, won: 0 } })
+  await p.reload()
+  await expect(box).toBeVisible()
+  await expect(box.locator('.srow[data-game="101"]')).toHaveText(/101\s*1 maç · 1 galibiyet · %100/)
+  await expect(box.locator('.srow[data-game="telefon"]')).toHaveText(/Telefon\s*1 maç · 0 galibiyet · %0/)
+  await p.screenshot({ path: 'test-results/E-20-istatistik.png' })
+  expect(errors).toEqual([])
+  await ctx.close()
+})

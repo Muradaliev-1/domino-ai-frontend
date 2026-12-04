@@ -5,6 +5,7 @@ import { Connection, session, wsBase } from './net'
 import type { ServerMsg } from './protocol'
 import { View } from './view'
 import { lang } from './i18n'
+import { addResult, loadStats, matchResult, saveStats } from './stats'
 
 document.documentElement.lang = lang()
 
@@ -50,12 +51,29 @@ function setInviteUrl(code: string | null) {
   } catch { /* yok */ }
 }
 
+// Ü2 istatistik: biten maç bu cihazda sayılır (aynı maç bir kez)
+let stats = loadStats()
+function receive(msg: ServerMsg) {
+  if (msg.type === 'game_over') {
+    const r = matchResult(model, msg)
+    if (r) {
+      const next = addResult(stats, r)
+      if (next !== stats) {
+        stats = next
+        saveStats(stats)
+        view.setStats(stats)
+      }
+    }
+  }
+  update(reduce(model, msg))
+}
+
 function update(m: Model) {
   model = m
   view.invalidate(m)
   // testler ve hata ayıklama için (oyun mantığı kullanmaz)
   // feed: testlerde sunucu mesajını yalnız istemci durumuna uygular (sunucuya bir şey gitmez)
-  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view, feed: (msg: ServerMsg) => update(reduce(model, msg)) }
+  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view, feed: (msg: ServerMsg) => receive(msg), stats: () => stats }
 }
 
 const conn = new Connection(
@@ -63,7 +81,7 @@ const conn = new Connection(
     note(`< ${msg.type}${'player' in msg ? ' p' + msg.player : ''}${'board' in msg ? ' b' + msg.board.length : ''}${msg.type === 'game_state' ? ' cur' + msg.current_player + (msg.is_your_turn ? ' MY' : '') : ''}`)
     if (msg.type === 'joined' && msg.private && msg.code) setInviteUrl(msg.code)
     if (msg.type === 'error' && msg.fatal) setInviteUrl(null)
-    update(reduce(model, msg))
+    receive(msg)
   },
   (st) => {
     view.netState = st
@@ -99,6 +117,7 @@ if (savedName) view.setName(savedName)
 const invited = new URLSearchParams(location.search).get('oda')
 try { if (window.sessionStorage.getItem('domino.menu') === 'domino') view.showDomino() } catch { /* depolama yok */ }
 if (invited) view.setInvite(invited.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
+view.setStats(stats)
 update(model)
 if (savedName && session.token) conn.connect(savedName)
 
