@@ -11,6 +11,7 @@ import { makeTile, nearestRot, TileSprite, type T } from './tiles'
 import { lang, LANGS, setLang, t, type Key } from './i18n'
 import { RULES, type RuleGame } from './rules'
 import { winRate, type Stats } from './stats'
+import type { Settings } from './settings'
 
 export interface Target {
   move: MoveDict
@@ -28,6 +29,8 @@ export interface ViewHooks {
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
   onStart: () => void
+  /** Ü2 ayar değişti (ses, titreşim) */
+  onSettings: (s: Settings) => void
   /** bazardan bir taş çek (2 kişilik, oynanacak taş yokken) */
   onDraw: () => void
 }
@@ -326,6 +329,31 @@ export class View {
         setLang(l.key, true)
         window.location.reload()   // metinler kurulurken yazılır; oturum jetonu sekmede kalır
       })
+    }
+    // Ü2 ayarlar: ses ve titreşim (bu cihaz)
+    h('div', 'glabel', card, t('settings.title'))
+    const sets = h('div', 'chips settings', card)
+    for (const k of ['sound', 'vibration'] as const) {
+      const c = h('button', 'chip toggle', sets, t(k === 'sound' ? 'settings.sound' : 'settings.vibration'))
+      c.type = 'button'
+      c.dataset.set = k
+      c.addEventListener('click', () => {
+        const cur = this.settings
+        if (cur) this.hooks.onSettings({ ...cur, [k]: !cur[k] })
+      })
+      this.settingChips.push(c)
+    }
+  }
+
+  /** Ü2 ayarlar: düğmeler açık/kapalı durumu gösterir. */
+  private settings: Settings | null = null
+  private settingChips: HTMLButtonElement[] = []
+  setSettings(s: Settings) {
+    this.settings = s
+    for (const c of this.settingChips) {
+      const on = !!s[c.dataset.set as keyof Settings]
+      c.classList.toggle('on', on)
+      c.setAttribute('aria-pressed', String(on))
     }
   }
 
@@ -1124,11 +1152,6 @@ export class View {
     this.toast.classList.add('show')
     clearTimeout(this.toastTimer)
     this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 2600)
-  }
-
-  /** Kendi taşımı masaya otur: titreşim (destekleniyorsa). */
-  haptic() {
-    try { navigator.vibrate?.(12) } catch { /* yok */ }
   }
 
   get handIds() {

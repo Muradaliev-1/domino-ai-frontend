@@ -124,3 +124,64 @@ test('E-20 istatistik: boşken not; maç sonu sayılır (aynı maç bir kez), t�
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+test('E-21 ayarlar: ses ve titreşim düğmeleri (varsayılan açık, kalıcı); kapalıyken ses/titreşim yok; bota karşı gerçek oyunda sesler çalar', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const p = await ctx.newPage()
+  await p.addInitScript(() => {
+    const w = window as any
+    w.__vib = []
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (ms: number) => { w.__vib.push(ms); return true } })
+  })
+  const errors: string[] = []
+  p.on('pageerror', (e) => errors.push(String(e)))
+  await p.goto('/')
+  const snd = p.locator('.home .settings .chip[data-set="sound"]')
+  const vib = p.locator('.home .settings .chip[data-set="vibration"]')
+  await expect(snd).toHaveText('Ses')
+  await expect(snd).toHaveAttribute('aria-pressed', 'true')
+  await expect(vib).toHaveAttribute('aria-pressed', 'true')
+  const played = () => p.evaluate(() => [...(window as any).__domino.played])
+  const vibs = () => p.evaluate(() => [...(window as any).__vib])
+  const other = { type: 'agent_move', player: 1, move: { tile: [2, 3], to_left: false, is_pass: false }, board: [[2, 3]] }
+  // açık: başkasının taşı ses verir
+  await p.evaluate((m) => (window as any).__domino.feed(m), other)
+  expect((await played()).at(-1)).toBe('place')
+  // ses kapat: örnek ses yok, sonraki taş sessiz; titreşim kapat; yenilemede kalır
+  await snd.click()
+  await expect(snd).toHaveAttribute('aria-pressed', 'false')
+  const n = (await played()).length
+  await p.evaluate((m) => (window as any).__domino.feed(m), other)
+  expect((await played()).length).toBe(n)
+  await vib.click()
+  await expect(vib).toHaveAttribute('aria-pressed', 'false')
+  await p.reload()
+  await expect(snd).toHaveAttribute('aria-pressed', 'false')
+  await expect(vib).toHaveAttribute('aria-pressed', 'false')
+  expect(await p.evaluate(() => (window as any).__domino.settings())).toEqual({ sound: false, vibration: false })
+  // kapalıyken sıra bana gelince titreşim yok
+  await p.evaluate(() => { (window as any).__vib = [] })
+  await p.evaluate((m) => (window as any).__domino.feed(m), { type: 'joined', room_id: 'R9', slot: 0, seat: 0, num_players: 2, resumed: false, message: '', waiting: false })
+  await p.evaluate((m) => (window as any).__domino.feed(m), { type: 'game_started', message: '', players: { 0: 'A' } })
+  await p.evaluate((m) => (window as any).__domino.feed(m), {
+    type: 'game_state', board: [], your_hand: [[1, 1]], your_index: 0, current_player: 0, is_your_turn: true,
+    legal_moves: [{ tile: [1, 1], to_left: false, is_pass: false }], left_val: -1, right_val: -1, hand_sizes: [1, 7],
+    pass_count: 0, is_game_over: false, team_scores: [0, 0], players: { 0: 'A' }, missing_numbers: [],
+    match: { score: [0, 0], pending: [0, 0], unlocked: [false, false], round_no: 1, target: 101 }, num_players: 2,
+  })
+  expect(await vibs()).toEqual([])
+  // ikisini aç: açınca kısa örnek ses ve titreşim
+  await p.goto('/')
+  await snd.click()
+  await vib.click()
+  expect((await played()).at(-1)).toBe('place')
+  expect((await vibs()).length).toBeGreaterThan(0)
+  // gerçek oyun (bota karşı 2 kişi): sıra sesi ya da taş sesi sunucu mesajlarından gelir
+  await p.locator('.home .game.open').click()
+  await p.locator('input.name').fill('Ses')
+  const k = (await played()).length
+  await p.locator('button.duo').click()
+  await expect.poll(async () => (await played()).slice(k).some((c: string) => c === 'turn' || c === 'place'), { timeout: 30_000 }).toBe(true)
+  expect(errors).toEqual([])
+  await ctx.close()
+})

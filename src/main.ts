@@ -6,6 +6,9 @@ import type { ServerMsg } from './protocol'
 import { View } from './view'
 import { lang } from './i18n'
 import { addResult, loadStats, matchResult, saveStats } from './stats'
+import { cuesFor, type Cue } from './cues'
+import { loadSettings, saveSettings, type Settings } from './settings'
+import { playCue, played, unlockOnGesture } from './sound'
 
 document.documentElement.lang = lang()
 
@@ -32,12 +35,14 @@ const view = new View(root, {
   onSeat: (seat) => conn.send({ type: 'seat', seat }),
   onBot: (seat, on) => conn.send({ type: 'bot', seat, on }),
   onStart: () => conn.send({ type: 'start' }),
+  onSettings: (s) => setSettings(s),
   onDraw: () => {
     if (!model.mustDraw || model.drawBusy) return
     note('> draw')
     update({ ...model, drawBusy: true })
     conn.send({ type: 'draw' })
-    view.haptic()
+    cue('draw')
+    buzz(12)
   },
 })
 
@@ -50,6 +55,24 @@ function setInviteUrl(code: string | null) {
     history.replaceState(null, '', u.toString())
   } catch { /* yok */ }
 }
+
+// Ü2 ayarlar: ses ve titreşim (bu cihaz)
+let settings: Settings = loadSettings()
+function setSettings(s: Settings) {
+  settings = s
+  saveSettings(s)
+  view.setSettings(s)
+  if (s.sound) cue('place')                      // açınca kısa örnek ses
+  if (s.vibration) buzz(20)
+}
+function cue(c: Cue) {
+  if (settings.sound) playCue(c)
+}
+function buzz(ms: number) {
+  if (!settings.vibration) return
+  try { navigator.vibrate?.(ms) } catch { /* yok */ }
+}
+unlockOnGesture()
 
 // Ü2 istatistik: biten maç bu cihazda sayılır (aynı maç bir kez)
 let stats = loadStats()
@@ -65,7 +88,12 @@ function receive(msg: ServerMsg) {
       }
     }
   }
-  update(reduce(model, msg))
+  const prev = model
+  const next = reduce(model, msg)
+  const cs = cuesFor(prev, next, msg)
+  for (const c of cs) cue(c)
+  if (cs.includes('turn')) buzz(30)
+  update(next)
 }
 
 function update(m: Model) {
@@ -73,7 +101,7 @@ function update(m: Model) {
   view.invalidate(m)
   // testler ve hata ayıklama için (oyun mantığı kullanmaz)
   // feed: testlerde sunucu mesajını yalnız istemci durumuna uygular (sunucuya bir şey gitmez)
-  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view, feed: (msg: ServerMsg) => receive(msg), stats: () => stats }
+  ;(window as unknown as { __domino: unknown }).__domino = { model: m, net: conn?.status, trace, view, feed: (msg: ServerMsg) => receive(msg), stats: () => stats, settings: () => settings, played }
 }
 
 const conn = new Connection(
@@ -100,7 +128,8 @@ function play(mv: Parameters<typeof playLocal>[1]) {
   note(`> move ${mv.is_pass ? 'pass' : mv.tile.join('|') + (mv.to_left ? ' L' : ' R')}`)
   update(playLocal(model, mv))
   conn.send({ type: 'move', ...mv })
-  if (!mv.is_pass) view.haptic()
+  cue(mv.is_pass ? 'pass' : 'place')
+  if (!mv.is_pass) buzz(12)
 }
 
 installInput(view, play)
@@ -118,6 +147,7 @@ const invited = new URLSearchParams(location.search).get('oda')
 try { if (window.sessionStorage.getItem('domino.menu') === 'domino') view.showDomino() } catch { /* depolama yok */ }
 if (invited) view.setInvite(invited.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
 view.setStats(stats)
+view.setSettings(settings)
 update(model)
 if (savedName && session.token) conn.connect(savedName)
 
