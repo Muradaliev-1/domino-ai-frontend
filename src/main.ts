@@ -9,12 +9,17 @@ import { addResult, loadStats, matchResult, saveStats } from './stats'
 import { cuesFor, type Cue } from './cues'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { playCue, played, unlockOnGesture } from './sound'
-import { Account, apiBaseFrom } from './account'
-import { AccountDialog } from './accountView'
+import { Account, apiBaseFrom, loadSecret } from './account'
+import { AccountDialog, InviteToast, RoomFriends } from './accountView'
+import { Live, liveUrl } from './live'
+import { t } from './i18n'
 
 document.documentElement.lang = lang()
 
 let model: Model = initialModel()
+// A-19 (aşağıda kurulur; update ilk çağrıldığında henüz olmayabilir)
+let roomFriends: RoomFriends | null = null
+let inviteToast: InviteToast | null = null
 // son mesajların kısa kaydı (hata ayıklama ve testler için)
 const trace: string[] = []
 function note(s: string) {
@@ -100,7 +105,11 @@ function receive(msg: ServerMsg) {
 }
 
 function update(m: Model) {
+  const prevScreen = model.screen
   model = m
+  // A-19: masaya girince çağrılabilecek arkadaşlar; masadan/oyundan çıkınca liste boşalır
+  if (m.screen === 'room' && prevScreen !== 'room') void roomFriends?.refresh()
+  if (m.screen !== 'lobby') inviteToast?.hide()
   view.invalidate(m)
   // testler ve hata ayıklama için (oyun mantığı kullanmaz)
   // feed: testlerde sunucu mesajını yalnız istemci durumuna uygular (sunucuya bir şey gitmez)
@@ -145,7 +154,32 @@ document.addEventListener('visibilitychange', () => {
 
 // Ü3 profil ve arkadaşlar: sunucunun /api uçları; profil adı oyun adı boşsa onu doldurur
 const account = new Account(apiBaseFrom(wsBase()))
-const accountDialog = new AccountDialog(root, account, () => session.name ?? '', (p) => { if (!session.name) view.setName(p.name) })
+// A-19: çevrimiçi durum ve masaya çağrı (ayrı canlı bağlantı, yalnız profil varsa)
+inviteToast = new InviteToast(root)
+const live = new Live(liveUrl(apiBaseFrom(wsBase())), loadSecret, {
+  onOnline: (codes) => {
+    accountDialog.setOnline(codes)
+    roomFriends?.render()
+  },
+  onInvite: (inv) => {
+    if (model.screen !== 'lobby') return          // masadaki/oyundaki kişi rahatsız edilmez
+    inviteToast?.show(inv.from, () => {
+      view.showDomino()
+      conn.fresh(view.getName() || profileName || t('lobby.defaultName'), { kind: 'code', code: inv.table })
+    })
+  },
+})
+let profileName = ''
+const accountDialog = new AccountDialog(root, account, () => session.name ?? '', (p) => {
+  profileName = p.name
+  if (!session.name) view.setName(p.name)
+  live.start()
+}, live)
+roomFriends = new RoomFriends(view.roomFriendsSlot, account, live, () => session.token)
+if (account.hasAccount()) {
+  live.start()
+  void account.me().then((p) => { if (p) { profileName = p.name; if (!view.getName()) view.setName(p.name) } }).catch(() => undefined)
+}
 
 // sayfa yenilendiyse (aynı sekme, jeton duruyor) aynı koltuğa dön
 const savedName = session.name

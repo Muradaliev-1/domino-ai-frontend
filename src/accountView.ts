@@ -4,6 +4,10 @@
 import { AccountError, type Account, type Profile } from './account'
 import { t, type Key } from './i18n'
 
+/** canlı çevrimiçi kümesi (live.ts Live) */
+export interface OnlineSource { online: Set<string>; merge(friends: Profile[]): void }
+const NO_LIVE: OnlineSource = { online: new Set(), merge: () => undefined }
+
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag)
   if (cls) el.className = cls
@@ -14,7 +18,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: H
 
 const ERR: Record<string, Key> = {
   name_invalid: 'acct.err.name', friend_not_found: 'acct.err.notFound', friend_self: 'acct.err.self',
-  friends_full: 'acct.err.full', offline: 'acct.err.offline',
+  friends_full: 'acct.err.full', offline: 'acct.err.offline', friend_offline: 'acct.err.friendOffline',
+  no_table: 'acct.err.noTable', too_soon: 'acct.err.tooSoon', too_many: 'acct.err.tooMany',
 }
 const errText = (e: unknown) => t(ERR[e instanceof AccountError ? e.code : ''] ?? 'acct.err.generic')
 
@@ -24,7 +29,8 @@ export class AccountDialog {
   private me: Profile | null = null
   private busy = false
 
-  constructor(parent: HTMLElement, private acct: Account, private suggestName: () => string, private onProfile: (p: Profile) => void) {
+  constructor(parent: HTMLElement, private acct: Account, private suggestName: () => string, private onProfile: (p: Profile) => void,
+    private live: OnlineSource = NO_LIVE) {
     this.el = h('div', 'acct', parent)
     this.el.setAttribute('role', 'dialog')
     this.el.setAttribute('aria-modal', 'true')
@@ -89,6 +95,7 @@ export class AccountDialog {
       return
     }
     const friends = await this.acct.friends()
+    this.live.merge(friends)
     b.replaceChildren()
     const me = h('div', 'acctme', b)
     h('div', 'acctmyname', me, this.me.name)
@@ -125,6 +132,9 @@ export class AccountDialog {
     for (const f of friends) {
       const li = h('li', 'acctfriend', list)
       li.dataset.code = f.friend_code
+      li.classList.toggle('on', this.live.online.has(f.friend_code))
+      const dot = h('span', 'fdot', li)
+      dot.title = t('acct.online')
       h('span', 'fname', li, f.name)
       h('span', 'fcode', li, f.friend_code)
       const rm = h('button', 'rulesclose acctrm', li, '✕')
@@ -136,5 +146,100 @@ export class AccountDialog {
         await this.render()
       }))
     }
+  }
+
+  /** A-19: canlı bağlantıdan çevrimiçi arkadaşlar değişti */
+  setOnline(codes: Set<string>) {
+    for (const li of this.body.querySelectorAll<HTMLElement>('li.acctfriend')) li.classList.toggle('on', codes.has(li.dataset.code ?? ''))
+  }
+}
+
+/** A-19: özel masanın lobisinde çevrimiçi arkadaşları "Çağır" düğmesiyle listeler (yalnız profil varsa). */
+export class RoomFriends {
+  private friends: Profile[] = []
+  private called = new Set<string>()
+  private err: HTMLElement | null = null
+
+  constructor(private slot: HTMLElement, private acct: Account, private live: OnlineSource, private tableToken: () => string | null) {}
+
+  /** masaya girince: arkadaş listesini yeniden al */
+  async refresh() {
+    this.called.clear()
+    if (!this.acct.hasAccount()) { this.friends = []; this.render(); return }
+    try { this.friends = await this.acct.friends() } catch { this.friends = [] }
+    this.live.merge(this.friends)
+    this.render()
+  }
+
+  render() {
+    const box = this.slot
+    box.replaceChildren()
+    if (!this.acct.hasAccount() || !this.friends.length) return
+    const on = this.live.online
+    h('div', 'glabel', box, t('room.friends'))
+    const list = h('ul', 'acctlist', box)
+    const live = this.friends.filter((f) => on.has(f.friend_code))
+    if (!live.length) h('li', 'muted acctnone', list, t('room.noOnline'))
+    for (const f of live) {
+      const li = h('li', 'acctfriend on', list)
+      li.dataset.code = f.friend_code
+      h('span', 'fdot', li)
+      h('span', 'fname', li, f.name)
+      const done = this.called.has(f.friend_code)
+      const b = h('button', 'secondary callbtn', li, done ? t('room.called') : t('room.call'))
+      b.type = 'button'
+      b.disabled = done
+      b.addEventListener('click', async () => {
+        const tok = this.tableToken()
+        if (!tok) return
+        b.disabled = true
+        if (this.err) this.err.textContent = ''
+        try {
+          await this.acct.invite(f.friend_code, tok)
+          this.called.add(f.friend_code)
+          b.textContent = t('room.called')
+        } catch (e) {
+          b.disabled = false
+          if (this.err) this.err.textContent = errText(e)
+        }
+      })
+    }
+    this.err = h('p', 'err', box)
+  }
+}
+
+/** A-19: gelen çağrı (ana menüdeyken): "{ad} seni masasına çağırıyor · Katıl / Hayır" */
+export class InviteToast {
+  el: HTMLElement
+  private text: HTMLElement
+  private join: HTMLButtonElement
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private onJoin: (() => void) | null = null
+
+  constructor(parent: HTMLElement) {
+    this.el = h('div', 'invitetoast', parent)
+    this.el.setAttribute('role', 'alert')
+    this.text = h('div', 'itext', this.el)
+    const row = h('div', 'irow', this.el)
+    this.join = h('button', 'primary ijoin', row, t('invite.join'))
+    this.join.type = 'button'
+    const no = h('button', 'secondary ino', row, t('invite.no'))
+    no.type = 'button'
+    this.join.addEventListener('click', () => { const f = this.onJoin; this.hide(); f?.() })
+    no.addEventListener('click', () => this.hide())
+  }
+
+  show(from: string, onJoin: () => void) {
+    this.text.textContent = t('invite.text', { name: from })
+    this.onJoin = onJoin
+    this.el.classList.add('show')
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.hide(), 60_000)
+  }
+
+  hide() {
+    this.el.classList.remove('show')
+    this.onJoin = null
+    clearTimeout(this.timer)
   }
 }

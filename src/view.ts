@@ -117,6 +117,8 @@ export class View {
   private levelSyncs: (() => void)[] = []
   private waitLevel!: HTMLElement
   private room: HTMLElement
+  /** Ü3 (A-19): odada arkadaş çağırma listesinin yeri (main.ts doldurur) */
+  roomFriendsSlot!: HTMLElement
   private roomEls!: { code: HTMLElement; seats: HTMLElement; status: HTMLElement; level: HTMLElement; start: HTMLButtonElement; share: HTMLButtonElement }
   private shownLobby: unknown = null
   private lastBubbleSeq = -1
@@ -566,6 +568,7 @@ export class View {
     const share = h('button', 'secondary share', card, t('room.share'))
     share.type = 'button'
     share.addEventListener('click', () => void this.share())
+    this.roomFriendsSlot = h('div', 'roomfriends', card)
     const seats = h('div', 'seatgrid', card)
     const status = h('p', 'tiny', card)
     const level = h('p', 'tiny rlevel', card)
@@ -650,6 +653,10 @@ export class View {
 
   setName(n: string) {
     this.nameInput.value = n
+  }
+
+  getName(): string {
+    return this.nameInput.value.trim()
   }
 
   /** Davet bağlantısıyla gelindi (?oda=KOD): kod yazılı, Enter masaya katılır. */

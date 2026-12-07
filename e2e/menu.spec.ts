@@ -257,3 +257,63 @@ test('E-22 profil ve arkadaşlar: iki cihaz profil açar, kodla arkadaş olur (i
   await A.ctx.close()
   await B.ctx.close()
 })
+
+test('E-23 masaya çağırma (A-19): arkadaşın çevrimiçi noktası, lobide Çağır, öbür cihazda Katıl ile aynı masaya oturur, çıkınca çevrimdışı', async ({ browser }) => {
+  const errors: string[] = []
+  const open = async (w: number, h: number) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+    const p = await ctx.newPage()
+    p.on('pageerror', (e) => errors.push(String(e)))
+    await p.goto('/')
+    return { ctx, p }
+  }
+  const A = await open(1280, 760)
+  const B = await open(390, 700)
+  const profile = async (p: import('@playwright/test').Page, name: string) => {
+    await p.locator('.home .acctbtn').click()
+    await p.locator('.acct .acctname').fill(name)
+    await p.locator('.acct .acctcreate').click()
+    await expect(p.locator('.acct .acctmyname')).toHaveText(name)
+    return (await p.locator('.acct .acctcode').textContent())!.trim()
+  }
+  const codeA = await profile(A.p, 'Ali')
+  await profile(B.p, 'Banu')
+  await B.p.locator('.acct .acctadd').fill(codeA)
+  await B.p.locator('.acct .acctaddbtn').click()
+  await expect(B.p.locator('.acct .acctfriend .fname')).toHaveText(['Ali'])
+  await expect(B.p.locator('.acct .acctfriend')).toHaveClass(/\bon\b/)               // Ali çevrimiçi
+  await B.p.keyboard.press('Escape')
+  // A: pencereyi yeniden açınca Banu listede ve çevrimiçi
+  await A.p.keyboard.press('Escape')
+  await A.p.locator('.home .acctbtn').click()
+  await expect(A.p.locator('.acct .acctfriend .fname')).toHaveText(['Banu'])
+  await expect(A.p.locator('.acct .acctfriend')).toHaveClass(/\bon\b/)
+  await A.p.keyboard.press('Escape')
+  // A masa kurar; lobide çevrimiçi arkadaşlar
+  await A.p.locator('.home .game.open').click()
+  await A.p.click('button.create-open')
+  await A.p.click('button.create')
+  await expect(A.p.locator('.room')).toBeVisible()
+  await expect(A.p.locator('.roomcode')).toHaveText(/^[A-Z2-9]{5}$/)
+  const table = (await A.p.locator('.roomcode').textContent())!.trim()
+  await expect(A.p.locator('.roomfriends .acctfriend .fname')).toHaveText(['Banu'])
+  await A.p.locator('.roomfriends .callbtn').click()
+  await expect(A.p.locator('.roomfriends .callbtn')).toHaveText('Çağrıldı')
+  await expect(A.p.locator('.roomfriends .callbtn')).toBeDisabled()
+  await A.p.locator('.room .card').screenshot({ path: test.info().outputPath('room-friends.png') })
+  // B ana menüde: çağrı kutusu, Katıl → aynı masa, profil adıyla
+  await expect(B.p.locator('.invitetoast')).toHaveClass(/show/)
+  await expect(B.p.locator('.invitetoast .itext')).toHaveText('Ali seni masasına çağırıyor')
+  await expect(B.p.locator('.invitetoast')).toHaveCSS('opacity', '1')
+  await B.p.screenshot({ path: test.info().outputPath('invite-phone.png') })
+  await B.p.locator('.invitetoast .ijoin').click()
+  await expect(B.p.locator('.invitetoast')).not.toHaveClass(/show/)
+  await expect(B.p.locator('.room')).toBeVisible()
+  await expect(B.p.locator('.roomcode')).toHaveText(table)
+  await expect(A.p.locator('.rseat .nm', { hasText: 'Banu' })).toHaveCount(1)
+  // B uygulamayı kapatınca A'nın listesinde çevrimiçi arkadaş kalmaz
+  await B.ctx.close()
+  await expect(A.p.locator('.roomfriends .acctnone')).toBeVisible({ timeout: 20_000 })
+  expect(errors).toEqual([])
+  await A.ctx.close()
+})

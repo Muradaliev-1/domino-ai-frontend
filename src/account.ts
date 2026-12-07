@@ -1,7 +1,7 @@
 // Ü3 hesap ve arkadaşlar: sunucunun /api uçları (backend/accounts.py). Misafir hesabının gizli anahtarı bu cihazda
 // (localStorage) saklanır; kaybolursa hesap da kaybolur (Apple/Google girişi gelince bağlanacak).
 
-export interface Profile { name: string; friend_code: string }
+export interface Profile { name: string; friend_code: string; online?: boolean }
 
 const KEY = 'domino.account'
 
@@ -78,6 +78,11 @@ export class Account {
 
   async addFriend(code: string): Promise<Profile> {
     return (await this.call('POST', '/api/friends', { code })).friend as Profile
+  }
+
+  /** A-19: oturduğun özel masaya çevrimiçi arkadaşı çağır (tableToken: masadaki koltuğun jetonu) */
+  async invite(code: string, tableToken: string): Promise<void> {
+    await this.call('POST', '/api/invite', { code, table_token: tableToken })
   }
 
   async removeFriend(code: string): Promise<void> {
