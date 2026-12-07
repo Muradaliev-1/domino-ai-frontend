@@ -185,3 +185,75 @@ test('E-21 ayarlar: ses ve titreşim düğmeleri (varsayılan açık, kalıcı);
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+test('E-22 profil ve arkadaşlar: iki cihaz profil açar, kodla arkadaş olur (iki yönlü), hatalı/kendi kodu uyarır, yenilemede kalır, çıkarma iki yönden', async ({ browser }) => {
+  const errors: string[] = []
+  const open = async (w: number, h: number) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+    const p = await ctx.newPage()
+    p.on('pageerror', (e) => errors.push(String(e)))
+    p.on('dialog', (d) => d.accept())
+    await p.goto('/')
+    return { ctx, p }
+  }
+  const A = await open(390, 700)
+  const B = await open(1280, 760)
+  const profile = async (p: import('@playwright/test').Page, name: string) => {
+    await p.locator('.home .acctbtn').click()
+    await expect(p.locator('.acct')).toHaveClass(/show/)
+    await expect(p.locator('.acct .acctcreate')).toBeVisible()
+    await p.locator('.acct .acctname').fill(name)
+    await p.locator('.acct .acctcreate').click()
+    await expect(p.locator('.acct .acctmyname')).toHaveText(name)
+    await expect(p.locator('.acct .acctnone')).toBeVisible()
+    return (await p.locator('.acct .acctcode').textContent())!.trim()
+  }
+  // boş ad uyarır
+  await A.p.locator('.home .acctbtn').click()
+  await A.p.locator('.acct .acctname').fill('   ')
+  await A.p.locator('.acct .acctcreate').click()
+  await expect(A.p.locator('.acct .err')).toHaveText('Ad 1-20 karakter olmalı.')
+  await A.p.locator('.acct .rulesclose').first().click()
+  const codeA = await profile(A.p, 'Ali')
+  const codeB = await profile(B.p, 'Banu')
+  expect(codeA).toMatch(/^[A-Z2-9]{6}$/)
+  expect(codeA).not.toBe(codeB)
+  // hatalı ve kendi kodu
+  await B.p.locator('.acct .acctadd').fill('ZZZZZZ')
+  await B.p.locator('.acct .acctaddbtn').click()
+  await expect(B.p.locator('.acct .err')).toHaveText('Bu kodla kimse yok.')
+  await B.p.locator('.acct .acctadd').fill(codeB)
+  await B.p.locator('.acct .acctaddbtn').click()
+  await expect(B.p.locator('.acct .err')).toHaveText('Bu senin kendi kodun.')
+  // küçük harfle yazılsa da büyür; Enter ekler
+  await B.p.locator('.acct .acctadd').fill(codeA.toLowerCase())
+  await expect(B.p.locator('.acct .acctadd')).toHaveValue(codeA)
+  await B.p.locator('.acct .acctadd').press('Enter')
+  await expect(B.p.locator('.acct .acctfriend .fname')).toHaveText(['Ali'])
+  // öbür taraf: pencereyi yeniden açınca Banu listede (iki yönlü); yenilemede profil kalır
+  await A.p.reload()
+  await A.p.locator('.home .acctbtn').click()
+  await expect(A.p.locator('.acct .acctmyname')).toHaveText('Ali')
+  await expect(A.p.locator('.acct .acctfriend .fname')).toHaveText(['Banu'])
+  await expect(A.p.locator('.acct .acctfriend')).toHaveAttribute('data-code', codeB)
+  // telefonda pencere ekrana sığar
+  const box = await A.p.locator('.acct .rulescard').boundingBox()
+  expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(700)
+  await expect(A.p.locator('.acct')).toHaveCSS('opacity', '1')
+  await A.p.locator('.acct .rulescard').screenshot({ path: test.info().outputPath('acct-phone.png') })
+  // çıkarma (onaylı) iki yönden
+  await A.p.locator('.acct .acctrm').click()
+  await expect(A.p.locator('.acct .acctnone')).toBeVisible()
+  await B.p.locator('.acct .rulesclose').first().click()
+  await B.p.locator('.home .acctbtn').click()
+  await expect(B.p.locator('.acct .acctnone')).toBeVisible()
+  // profil adı domino menüsündeki ad kutusunu doldurur
+  await A.p.keyboard.press('Escape')
+  await expect(A.p.locator('.acct')).not.toHaveClass(/show/)
+  await A.p.locator('.home .game.open').click()
+  await expect(A.p.locator('input.name')).toHaveValue('Ali')
+  expect(errors).toEqual([])
+  await A.ctx.close()
+  await B.ctx.close()
+})

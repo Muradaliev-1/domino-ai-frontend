@@ -29,6 +29,8 @@ export interface ViewHooks {
   onSeat: (seat: number) => void
   onBot: (seat: number, on: boolean) => void
   onStart: () => void
+  /** Ü3 profil ve arkadaşlar penceresini aç */
+  onAccount: () => void
   /** Ü2 ayar değişti (ses, titreşim) */
   onSettings: (s: Settings) => void
   /** bazardan bir taş çek (2 kişilik, oynanacak taş yokken) */
@@ -303,6 +305,10 @@ export class View {
   private buildHome() {
     const card = h('div', 'card home', this.lobby)
     h('h1', '', card, t('home.title'))
+    // Ü3: profil ve arkadaşlar (uygulama geneli)
+    const acct = h('button', 'linkbtn acctbtn', card, t('acct.btn'))
+    acct.type = 'button'
+    acct.addEventListener('click', () => this.hooks.onAccount())
     const grid = h('div', 'games', card)
     const dom = h('button', 'game open', grid)
     dom.type = 'button'

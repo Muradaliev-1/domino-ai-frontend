@@ -34,6 +34,8 @@ export default defineConfig({
         DOMINO_BOT_DELAY: '0.12',
         DOMINO_RECORD_PATH: join(tmpdir(), 'domino-e2e-records.jsonl'),
         DOMINO_RECORD_PATH_NP: join(tmpdir(), 'domino-e2e-records-np.jsonl'),
+        // Ü3 hesap kaydı: her koşuda boş, geçici SQLite
+        DATABASE_URL: 'sqlite:///' + join(tmpdir(), `domino-e2e-${Date.now()}.db`),
       },
       timeout: 60_000,
     },

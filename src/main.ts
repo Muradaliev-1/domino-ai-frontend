@@ -9,6 +9,8 @@ import { addResult, loadStats, matchResult, saveStats } from './stats'
 import { cuesFor, type Cue } from './cues'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { playCue, played, unlockOnGesture } from './sound'
+import { Account, apiBaseFrom } from './account'
+import { AccountDialog } from './accountView'
 
 document.documentElement.lang = lang()
 
@@ -36,6 +38,7 @@ const view = new View(root, {
   onBot: (seat, on) => conn.send({ type: 'bot', seat, on }),
   onStart: () => conn.send({ type: 'start' }),
   onSettings: (s) => setSettings(s),
+  onAccount: () => void accountDialog.open(),
   onDraw: () => {
     if (!model.mustDraw || model.drawBusy) return
     note('> draw')
@@ -139,6 +142,10 @@ new ResizeObserver(() => view.resize()).observe(root)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) view.render(false) // öne gelince kesin son durum
 })
+
+// Ü3 profil ve arkadaşlar: sunucunun /api uçları; profil adı oyun adı boşsa onu doldurur
+const account = new Account(apiBaseFrom(wsBase()))
+const accountDialog = new AccountDialog(root, account, () => session.name ?? '', (p) => { if (!session.name) view.setName(p.name) })
 
 // sayfa yenilendiyse (aynı sekme, jeton duruyor) aynı koltuğa dön
 const savedName = session.name
