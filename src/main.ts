@@ -12,6 +12,7 @@ import { playCue, played, unlockOnGesture } from './sound'
 import { Account, apiBaseFrom, loadSecret } from './account'
 import { AccountDialog, InviteToast, RoomFriends } from './accountView'
 import { Live, liveUrl } from './live'
+import { isNative } from './platform'
 import { t } from './i18n'
 
 document.documentElement.lang = lang()
@@ -193,6 +194,6 @@ update(model)
 if (savedName && session.token) conn.connect(savedName)
 
 // PWA: servis çalışanı (yalnız üretim derlemesinde)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !isNative() && 'serviceWorker' in navigator) {   // uygulamada dosyalar pakette, önbellek gerekmez
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => undefined))
 }

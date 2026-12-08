@@ -121,6 +121,8 @@ test('E-18 Telefon birlikte atma: düğme yalnız puanlı çift grubu için çı
   await createTelefon(page, 2)
   await page.click('.room button.start')
   await expect.poll(async () => (await model(page)).screen).toBe('game')
+  // gerçek oyunda sıra bana gelsin (bot açtıysa hamlesi gelmiş olur): yoksa geç gelen sunucu durumu verilen durumu ezer
+  await expect.poll(async () => { const m = await model(page); return m.current === m.me && m.legal.length > 0 }).toBe(true)
   const board = [[4, 3], [3, 6], [6, 0], [0, 5], [5, 6], [6, 1]]
   const multi = { tile: [4, 4], side: 'L', to_left: true, is_pass: false, parts: [{ tile: [4, 4], side: 'L' }, { tile: [1, 1], side: 'R' }] }
   const single = (tile: number[], side: string) => ({ tile, side, to_left: side === 'L', is_pass: false })
@@ -142,11 +144,16 @@ test('E-18 Telefon birlikte atma: düğme yalnız puanlı çift grubu için çı
   const [tb, tt] = [await page.locator('.together .tgbtn').boundingBox(), await page.locator('.toast').boundingBox()]
   if (tb && tt) expect(tb.y + tb.height <= tt.y || tt.y + tt.height <= tb.y).toBe(true)
   await page.screenshot({ path: 'test-results/E-18-birlikte-at.png' })
-  await page.locator('.together.show .tgbtn').click()
+  // tıklama ve iyimser hamle aynı adımda okunur: gerçek oyunda bu hamle geçersiz, sunucunun yanıtı onu geri alır
+  const after = await page.evaluate(() => {
+    ;(document.querySelector('.together.show .tgbtn') as HTMLElement).click()
+    const m = (window as unknown as { __domino: { model: { legal: unknown[]; board: unknown[]; hand: unknown[] } } }).__domino.model
+    return { legal: m.legal.length, board: m.board.length, hand: m.hand.length }
+  })
+  expect(after).toEqual({ legal: 0, board: 8, hand: 4 })                 // iki çift birlikte tahtada, elden çıktı
   await expect.poll(() => sent.find((x) => x.includes('"parts"')) ?? '').toContain('"type":"move"')
   const msg = JSON.parse(sent.find((x) => x.includes('"parts"'))!)
   expect(msg.parts).toEqual([{ tile: [4, 4], side: 'L' }, { tile: [1, 1], side: 'R' }])
-  await expect(page.locator('.together')).not.toHaveClass(/show/)
   expect(errors).toEqual([])
   await ctx.close()
 })

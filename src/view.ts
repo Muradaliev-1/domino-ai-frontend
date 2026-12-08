@@ -2,6 +2,7 @@
 // konum farkından üretilir. Arka plandaki sekmede ya da gecikmiş çizimde animasyonsuz, doğrudan son durum.
 
 import { computeGeometry, handSlots, relSeat, seatAt, type Geometry, type Pt } from './geometry'
+import { isNative, shareBase } from './platform'
 import { crossLayout, ghostPlace, OVERFLOW, snakeLayout, type Place } from './layout'
 import { freeForAll, isBotSeat, mustPass, myTeam, oppLabel, optionsFor, seatLabel, sideOf, togetherMoves, visibleHand, type Model } from './model'
 import { isDouble, sideOfMove, teamOf, tileId, type MoveDict, type Tile } from './protocol'
@@ -50,9 +51,9 @@ function loadLevel(): string {
   return 'zor'
 }
 
-/** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur) */
+/** Davet bağlantısı: bu sayfa + ?oda=KOD (yerel denemede ?ws=... korunur); telefon uygulamasında web sitesi */
 export function inviteLink(code: string): string {
-  const u = new URL(location.href)
+  const u = new URL(shareBase(location.href, isNative()))
   u.searchParams.set('oda', code)
   u.hash = ''
   return u.toString()

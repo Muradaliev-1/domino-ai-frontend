@@ -14,8 +14,9 @@
   --ink-dim: rgba(243, 241, 234, 0.64);
   --glass: rgba(6, 26, 19, 0.58);
   --glass-line: rgba(255, 255, 255, 0.09);
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
+  /* telefon uygulamasında (Capacitor Android) güvenli alan değişkenleri uygulamadan gelir; web'de env() */
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: dark;
 }
 
